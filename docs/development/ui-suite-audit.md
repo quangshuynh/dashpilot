@@ -104,7 +104,7 @@ A journey's duration is its median over the last four full runs on the runner (3
 | `testDeletingACompletedShiftIsConfirmed` | A | 96 | Kept | The destructive confirmation and backing out |
 | `testDeletingAndAddingPauses` | A | 143 | Kept | Deleting a pause behind a confirmation, and adding one |
 | `testEditStackMarksSeparateDeliveriesSamePickupWithoutRecreatingThem` | A | 45 | Kept | Editing a stack: the October 3 correction |
-| `testExpensesAreRecordedRefusedCorrectedAndSummarised` | A | 66 | Kept | Expense create, refuse, edit and delete, and the cost reaching a day with no shift |
+| `testExpensesAreRecordedRefusedCorrectedAndSummarised` | A | 66 | Kept | Expense create, refuse, edit and delete, and the cost reaching a day with no shift; an unsaved amount surviving termination, its notice and discard, and a swipe refused on a changed form |
 | `testFirstLaunchShowsTheWelcomeOnceAndFinishingItPersists` | A | 25 | Kept | First-launch onboarding and its persistence across a relaunch; when it is shown is `OnboardingPolicyTests` |
 | `testHistoryShowsThisWeekWithItsOwnFiguresAndFollowsAnEdit` | A | 100 | Kept | History's week, its figures following an edit, and Export All History |
 | `testHomeNamesTheNextShiftsVehicleAndTheShiftKeepsItsOwn` | A | 98 | Kept | Settings reach the next shift and never the running one, read off the screen; snapshot rules are `ShiftVehicleContextTests` and `NextShiftVehicleContextTests` |
@@ -243,7 +243,7 @@ section names one that no longer exists.
 | Insights values, period controls and expense breakdown remain readable at AX5 | `testInsightsRemainReadableAtLargestTextSize` | `InsightsSeriesTests`, `PeriodComparisonTests` |
 | Shift earnings are offered only after driving, recorded and edited | `testAddsAndEditsEarningsFromDetail` | `ShiftEarningsTests`, `MoneyInputTests`, `ShiftEarningsPersistenceTests` |
 | A delivery's amount and a tip are offered only after driving and keep their own records | `testAddsAndEditsDeliveryEarningsAndATipFromDetail` | `DeliveryEarningsTests`, `DeliveryTipTests`, `DeliveryTipServiceTests`, `DeliveryTipMetricsTests` |
-| Expenses are recorded, refused, corrected, deleted and reach the day they belong to | `testExpensesAreRecordedRefusedCorrectedAndSummarised` | `ExpenseTests`, `PeriodExpenseMetricsTests`, `ExpensePersistenceTests` |
+| Expenses are recorded, refused, corrected, deleted and reach the day they belong to; an amount typed and not saved survives the app being terminated, is offered back and discarded on request, and a swipe cannot throw it away | `testExpensesAreRecordedRefusedCorrectedAndSummarised` | `ExpenseTests`, `PeriodExpenseMetricsTests`, `ExpensePersistenceTests`, `EditorDraftTests`, `ShiftLifecycleReliabilityTests` |
 | Vehicles are created, edited and selected in Settings | `testCreatesEditsAndSelectsVehicles` | `VehicleSettingsTests`, `VehicleSettingsPersistenceTests`, `FuelAssumptionsSeedTests` |
 | A period summary states each figure with its coverage, and exports its own records | `testTheDaySummaryStatesEachFigureWithItsCoverage` | `PeriodMetricsTests`, `PeriodFuelMetricsTests`, `PeriodComparisonTests`, `MonthAndRangeExportTests` |
 | A shift exports as JSON or CSV | `testAShiftExportsAsJSONOrCSV` | `ShiftExportJSONTests`, `ShiftExportCSVTests`, `ShiftExportPrivacyTests` |

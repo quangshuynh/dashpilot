@@ -45,6 +45,10 @@ final class DashPilotUITests: XCTestCase {
     /// Must match `LaunchArgument.simulatedRoute`, for the same reason.
     private static let simulatedRouteArgument = "-dashpilot-simulated-route"
 
+    /// Must match `LaunchArgument.keepTestDrafts`: relaunch over a throwaway
+    /// store without emptying the unsaved entries the last launch kept.
+    private static let keepTestDraftsArgument = "-dashpilot-keep-test-drafts"
+
     /// How long a journey waits for a condition it has caused, such as a row
     /// reading Selected after a tap.
     ///
@@ -1250,13 +1254,16 @@ final class DashPilotUITests: XCTestCase {
         XCTAssertTrue(app.buttons["shareExportButton"].exists)
     }
 
-    /// Expenses: a negative amount is refused with the rule it broke and
-    /// nothing written; a cost is recorded with its category, corrected and
-    /// deleted; and a cost on a day with no shift is still that day's record,
-    /// with no net invented from it.
+    /// Expenses: an amount typed and never saved survives the app being
+    /// terminated, is offered back with a notice, and is thrown away by one
+    /// tap; a swipe cannot dismiss a form holding it; a negative amount is
+    /// refused with the rule it broke and nothing written; a cost is recorded
+    /// with its category, corrected and deleted; and a cost on a day with no
+    /// shift is still that day's record, with no net invented from it.
     ///
     /// Was four journeys. Parsing is `ExpenseTests`; the period's
-    /// arithmetic is `PeriodExpenseMetricsTests`.
+    /// arithmetic is `PeriodExpenseMetricsTests`; what a kept draft may and
+    /// may not do is `EditorDraftTests`.
     @MainActor
     func testExpensesAreRecordedRefusedCorrectedAndSummarised() throws {
         let app = launchWithEmptyStore()
@@ -1267,9 +1274,36 @@ final class DashPilotUITests: XCTestCase {
         let empty = app.descendants(matching: .any)["expensesEmptyState"]
         XCTAssertTrue(empty.exists)
 
+        // The gesture closes a form that holds nothing, so the refusal below
+        // is the form's and not a gesture that never arrived.
         app.buttons["addExpenseButton"].tap()
         let field = app.textFields["expenseAmountField"]
         XCTAssertTrue(field.appears())
+        swipeSheetDown(titled: "Add Expense", in: app)
+        XCTAssertTrue(field.disappears(), "An untouched form closes on a swipe")
+
+        // An amount typed and not saved: the swipe is refused, and the amount
+        // outlives the process.
+        app.buttons["addExpenseButton"].tap()
+        XCTAssertTrue(field.appears())
+        enter("18.40", into: field, in: app)
+        swipeSheetDown(titled: "Add Expense", in: app)
+        XCTAssertFalse(field.disappears(timeout: 3), "A swipe does not throw away what was typed")
+        app.terminate()
+        app.launchArguments.append(Self.keepTestDraftsArgument)
+        launchInPortrait(app)
+        openExpenses(in: app)
+        XCTAssertTrue(empty.appears(), "Nothing unsaved became a record")
+        app.buttons["addExpenseButton"].tap()
+        let notice = app.staticTexts.matching(identifier: "restoredDraftNotice").firstMatch
+        XCTAssertTrue(notice.appears(), "The kept amount is offered back")
+        XCTAssertTrue(notice.label.hasPrefix("Restored unsaved changes from "), "It says what it is: \(notice.label)")
+        XCTAssertTrue(waitForFieldValue(field, toEqual: "18.40"), "Exactly as typed: \((field.value as? String) ?? "")")
+        attachScreenshot("expense-restored-draft")
+        app.buttons["discardRestoredDraftButton"].tap()
+        XCTAssertTrue(notice.disappears(), "Discarding withdraws the notice")
+        XCTAssertTrue(waitForFieldValue(field, toEqual: ""), "And empties the form")
+
         enter("-5", into: field, in: app)
         app.buttons["saveExpenseButton"].tap()
         let message = validationMessage("expenseValidationMessage", in: app)
@@ -4379,6 +4413,16 @@ final class DashPilotUITests: XCTestCase {
         XCTAssertTrue(scrollUntilHittable(link, in: app), "Money offers a way into recorded expenses")
         link.tap()
         XCTAssertTrue(app.buttons["addExpenseButton"].appears())
+    }
+
+    /// Drags a sheet down by its navigation bar, the gesture that dismisses one
+    /// when it is allowed to.
+    @MainActor
+    private func swipeSheetDown(titled title: String, in app: XCUIApplication) {
+        let bar = app.navigationBars[title]
+        XCTAssertTrue(bar.appears(), "The sheet is on screen")
+        let start = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: app.frame.height * 0.6)))
     }
 
     /// Records one expense through the editor, leaving the category and date at
