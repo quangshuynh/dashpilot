@@ -1426,8 +1426,14 @@ struct CompletedShiftDetailView: View {
     }
 
     private func delete() {
+        // Read while the shift and its deliveries can still be read.
+        let unsavedEntries = EditorDraftForm.forms(typedAgainst: shift)
         do {
             try ShiftService(context: modelContext).deleteCompletedShift(shift)
+            // An amount typed against this shift or one of its deliveries and
+            // never saved goes with it, so nothing about a deleted shift is
+            // left on the device.
+            EditorDraftStore.shared.discard(unsavedEntries)
             // Before dismissing, not after: the flag is what stops this screen
             // reading a model the store no longer holds while the stack pops.
             isDeleted = true
