@@ -772,7 +772,9 @@ still asks for confirmation, sit below it one per line in a quieter style, so no
 with the step at a kerb. A driver carrying two orders reads the cards rather than the buttons: each
 card leads with its own name and its own state, so the eye can sort them without landing on a control
 to find out. VoiceOver hears the same facts in the same order, with the time in state as the last
-sentence.
+sentence. With more than one delivery in progress, the card's place among them follows its name,
+`Delivery 3, 2 of 2 in progress, heading to the customer`, counted in the order the cards are drawn,
+so two cards at the same step never sound alike; each card's status is a heading.
 
 The shift's [Lock Screen card](live-activity.md) carries the same distinction, and needed it more: its
 single status line is withheld whenever two deliveries are open, because with two there is no "the
@@ -845,6 +847,17 @@ So a driver holding one order waiting at a counter and another already in the ca
 `Arrived at Pickup` on one card and `Delivered` on the other. Neither the lifecycle step nor the
 delivery it applies to is ever chosen from a menu.
 
+Voice Control answers to what the button prints (`Delivered`, or `Delivery 2 Delivered` where two
+cards show the same step) as well as to the spoken form. Once a step is recorded VoiceOver hears it,
+`Delivery 2 marked picked up.`, and after `Delivered` it hears where the Undo is; a refused step is
+said by its alert instead.
+
+**A double tap records one step.** The step button is redrawn with the next step as soon as the
+first press is recorded, and `Delivered` removes its card so the card below moves into its place.
+So any step pressed within a second of the step that was recorded is ignored, on any card or
+reminder, and so is a second press of `Start Delivery` or `Add Delivery` (`RepeatedTapGuard`). A
+deliberate step at the next stop is never that fast.
+
 `Start Delivery` is pinned at the bottom of the screen and is available the whole time the shift
 runs, because accepting another order is ordinary work rather than an exception. It is the prominent
 control only when nothing is in progress; while deliveries are running it reads `Add Delivery` and
@@ -862,7 +875,12 @@ history, and the model refuses an amount on a delivery that is still in progress
 buttons, and it can be answered in one tap from a recent place or ignored entirely.
 
 `End Shift` is bordered rather than prominent, because emphasising the once-a-shift, hard-to-undo
-button over the ones tapped many times a shift is how a shift gets ended by mistake.
+button over the ones tapped many times a shift is how a shift gets ended by mistake. It also asks
+`End This Shift?` before anything is written, when the end would be accepted; see
+[Ending a shift](shift-workflow.md#ending-a-shift).
+
+The details a card offers are removed only after a question that names the delivery:
+`Remove Pickup Place from Delivery 2?` and `Remove Expected Pay from Delivery 2?`.
 
 ## On a completed shift
 

@@ -42,6 +42,9 @@ copy from then on (see [Settings and vehicles](settings.md)). At most one shift 
 time, and the rule is checked against the store, so the absence of the button is presentation and not
 the protection.
 
+A double tap on `Start Shift` starts one shift: a second press within a second of the first is
+ignored rather than refused as a second start (`RepeatedTapGuard`).
+
 ### Which vehicle the next shift will record
 
 Above `Start Shift`, one short line says which vehicle the shift about to be started will record,
@@ -122,7 +125,7 @@ Worked so far
 Recorded miles      Delivered    In progress
 partial route · 2 capture segments · 1 capture gap
 
-[ Parked for a Pickup ]
+[ Park Vehicle ]
 
 DELIVERIES
   (2) Delivery 2                                   (each card: marker, track,
@@ -296,6 +299,11 @@ left to do. The setting is off by default and never resumes a paused shift.
 The running shift and the shift's Lock Screen card both say `Parked` for as long as the state lasts,
 and both say plainly that the shift is still running, because forgetting to leave the state is the
 expensive way this goes wrong.
+
+The control is titled `Park Vehicle` in the app, on the Lock Screen card and in the shortcuts, so it
+names the vehicle and never sounds like `Pause Shift`. VoiceOver hears `Park vehicle` with the hint
+that the route stops while the shift keeps running and working time keeps counting; `Pause shift`
+is heard with the hint that working time stops. See [Accessibility](../development/accessibility.md).
 
 **Both halves can be recorded without opening the app.** `Park my vehicle in DashPilot` and `Resume
 driving in DashPilot` are App Shortcuts, and the shift's Lock Screen card offers the matching button:
@@ -557,6 +565,13 @@ is typed and nothing is detected. The full lifecycle, its rules and its limits a
 **A shift cannot be ended while one of its deliveries is in progress.** The end is refused with a
 message saying to mark the delivery delivered or cancel it first — silently completing it would
 record a delivery the driver never made, and silently discarding it would erase one they did.
+
+**`End Shift` asks first.** An end that would be accepted asks `End This Shift?`, saying that the
+shift moves to History and cannot be resumed, with a destructive `End Shift` and `Keep Shift
+Running`. Nothing is written until the driver answers, and keeping it running changes nothing. An
+end that would be refused is refused at once, by the same rule the end applies
+(`ShiftService.ensureEndable`), so a driver is never asked to confirm an end that is then refused.
+The Lock Screen card asks its own `Confirm End` the same way.
 
 **A paused shift can be ended without resuming it first.** The pause is closed at the same instant
 the shift ends, which is the truthful reading of what happened: the driver was paused right up to
