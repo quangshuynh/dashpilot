@@ -184,8 +184,13 @@ struct DeliveryTipsEditor: View {
                     Button {
                         edit = .correcting(tip)
                     } label: {
+                        // At least 44 points tall and as wide as the row: a
+                        // borderless control is otherwise only as big as its
+                        // words.
                         Label("Edit Tip", systemImage: "pencil")
                             .dashFont(.body)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Edit tip \(index + 1) for \(numbered.title)")
