@@ -197,6 +197,9 @@ struct ActiveShiftPanel: View {
                 symbol: "pause.circle.fill",
                 tint: DashStatusTint.paused
             )
+            // The heading of the running shift's screen, so a VoiceOver user
+            // moving by headings lands on the shift's state first.
+            .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("pausedShiftStatus")
         } else {
             let status = DashStatusLabel(
@@ -204,6 +207,7 @@ struct ActiveShiftPanel: View {
                 symbol: "record.circle",
                 tint: DashStatusTint.running
             )
+            .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("activeShiftStatus")
             let startedText = Text("Started \(started)")
                 .dashFont(.supporting)
@@ -418,8 +422,15 @@ struct ActiveShiftPanel: View {
     @ViewBuilder
     private var leavingControl: some View {
         if isPaused {
-            Button(action: resume) {
-                Text("Resume Shift")
+            Button {
+                resume()
+                // Said only once the store holds a running shift again: a
+                // refused resume is said by the alert instead.
+                if !shift.isPaused, shift.lifecycleState == .running {
+                    LifecycleAnnouncement.shiftResumed.post()
+                }
+            } label: {
+                Text(ShiftControl.resume.title)
                     .dashFont(.control)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -427,10 +438,16 @@ struct ActiveShiftPanel: View {
             }
             .dashPrimaryAction()
             .controlSize(.large)
+            .shiftControlAccessibility(.resume)
             .accessibilityIdentifier("resumeShiftButton")
         } else if isRouteSuspended {
-            Button(action: resumeDriving) {
-                Label("Resume Driving", systemImage: "car.fill")
+            Button {
+                resumeDriving()
+                if !shift.isRouteSuspended, shift.lifecycleState == .running {
+                    LifecycleAnnouncement.drivingResumed.post()
+                }
+            } label: {
+                Label(ShiftControl.resumeDriving.title, systemImage: "car.fill")
                     .dashFont(.control)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -438,7 +455,7 @@ struct ActiveShiftPanel: View {
             }
             .dashPrimaryAction()
             .controlSize(.large)
-            .accessibilityLabel("Resume driving. DashPilot starts recording your route again.")
+            .shiftControlAccessibility(.resumeDriving)
             .accessibilityIdentifier("resumeDrivingButton")
         }
     }
@@ -452,11 +469,20 @@ struct ActiveShiftPanel: View {
     /// Withheld while paused rather than refused there: a paused shift records
     /// no route either, so parking would claim a second reason for a stop the
     /// driver already has one for.
+    ///
+    /// Titled `Park Vehicle`, the name the Lock Screen card, the shortcuts and
+    /// the guides use, so it is about the **vehicle** and never sounds like
+    /// Pause Shift. Its hint says the shift keeps running.
     @ViewBuilder
     private var parkControl: some View {
         if !isPaused, !isRouteSuspended {
-            Button(action: park) {
-                Label("Parked for a Pickup", systemImage: "parkingsign.circle")
+            Button {
+                park()
+                if shift.isRouteSuspended {
+                    LifecycleAnnouncement.vehicleParked.post()
+                }
+            } label: {
+                Label(ShiftControl.park.title, systemImage: "parkingsign.circle")
                     .dashFont(.control)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -464,14 +490,19 @@ struct ActiveShiftPanel: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.large)
-            .accessibilityLabel(
-                """
-                Parked for a pickup. Stops recording your route while you are away from the vehicle. \
-                Your shift keeps running.
-                """
-            )
+            .shiftControlAccessibility(.park)
             .accessibilityIdentifier("parkShiftButton")
         }
+    }
+}
+
+extension View {
+    /// A shift control's VoiceOver name, the consequence VoiceOver reads after
+    /// it, and the names Voice Control answers to, all from ``ShiftControl``.
+    func shiftControlAccessibility(_ control: ShiftControl) -> some View {
+        accessibilityLabel(control.spokenLabel)
+            .accessibilityHint(control.hint)
+            .accessibilityInputLabels(control.inputLabels.map { Text($0) })
     }
 }
 
@@ -677,14 +708,22 @@ struct ActiveShiftControlsPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("activeShiftStartedAt")
             Spacer(minLength: DashSpacing.md)
-            Button("Edit Start") { isCorrectingStart = true }
-                .dashFont(.supporting)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Edit when this shift started")
-                .accessibilityHint("The shift keeps running")
-                .accessibilityIdentifier("editShiftStartButton")
+            Button {
+                isCorrectingStart = true
+            } label: {
+                // The 44-point target is the label's own frame: a frame put on
+                // the button from outside grows the row, never the area that
+                // takes the tap.
+                Text("Edit Start")
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .dashFont(.supporting)
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Edit start time of this shift")
+            .accessibilityHint("Opens a correction. The shift keeps running.")
+            .accessibilityInputLabels([Text("Edit Start"), Text("Edit start time")])
+            .accessibilityIdentifier("editShiftStartButton")
         }
     }
 
@@ -701,14 +740,19 @@ struct ActiveShiftControlsPanel: View {
     /// lifecycle buttons, and this is a settings-style correction reached
     /// deliberately.
     private var changeVehicleButton: some View {
-        Button("Change") { isCorrectingVehicle = true }
-            .dashFont(.supporting)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Change this shift's vehicle")
-            .accessibilityHint("Only before DashPilot has recorded any driving on this shift")
-            .accessibilityIdentifier("changeShiftVehicleButton")
+        Button {
+            isCorrectingVehicle = true
+        } label: {
+            Text("Change")
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .dashFont(.supporting)
+        .buttonStyle(.borderless)
+        .accessibilityLabel("Change this shift's vehicle")
+        .accessibilityHint("Only before DashPilot has recorded any driving on this shift")
+        .accessibilityInputLabels([Text("Change"), Text("Change vehicle")])
+        .accessibilityIdentifier("changeShiftVehicleButton")
     }
 
     /// Whether to offer the correction at all.
@@ -742,8 +786,15 @@ struct ActiveShiftControlsPanel: View {
     private var pauseAndEnd: some View {
         let pauseOrNothing = Group {
             if !isPaused {
-                Button(action: pause) {
-                    Text("Pause Shift")
+                Button {
+                    pause()
+                    // Only once the store says paused: a refused pause is
+                    // said by the alert.
+                    if shift.isPaused {
+                        LifecycleAnnouncement.shiftPaused.post()
+                    }
+                } label: {
+                    Text(ShiftControl.pause.title)
                         .dashFont(.control)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -751,12 +802,15 @@ struct ActiveShiftControlsPanel: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                .shiftControlAccessibility(.pause)
                 .accessibilityIdentifier("pauseShiftButton")
             }
         }
 
+        // Asks before it ends anything; see ``WorkWorkspace``, which holds the
+        // question outside this row.
         let endButton = Button(action: end) {
-            Text("End Shift")
+            Text(ShiftControl.end.title)
                 .dashFont(.control)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -765,6 +819,7 @@ struct ActiveShiftControlsPanel: View {
         .buttonStyle(.bordered)
         .controlSize(.large)
         .tint(.red)
+        .shiftControlAccessibility(.end)
         .accessibilityIdentifier("endShiftButton")
 
         ViewThatFits(in: .horizontal) {

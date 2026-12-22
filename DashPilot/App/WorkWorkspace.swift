@@ -24,6 +24,13 @@ struct WorkWorkspace: View {
     @State private var handledFocusRequest: WorkFocusRequest?
     @State private var activeReview: ActiveDeliveryReview?
 
+    /// The shift End Shift is asking about, while the question is open.
+    ///
+    /// Held here rather than in the row that draws End, for the reason
+    /// ``activeReview`` is: a row the list redraws must not take an open
+    /// question with it.
+    @State private var shiftAwaitingEnd: Shift?
+
     var body: some View {
         ScrollViewReader { proxy in
             List {
@@ -85,7 +92,7 @@ struct WorkWorkspace: View {
                             routeReading: routeReading,
                             captureState: routeCapture.state,
                             pause: pauseShift,
-                            end: endShift
+                            end: { requestEnd(of: activeShift) }
                         )
                     } header: {
                         Text("Shift")
@@ -123,6 +130,34 @@ struct WorkWorkspace: View {
             .onChange(of: focusRequest) { _, _ in revealRequestedSection(using: proxy) }
             .onAppear { revealRequestedSection(using: proxy) }
         }
+        // The question End Shift asks, attached to the whole screen rather
+        // than to the button, so it is presented as the screen's own sheet of
+        // choices with its explicit way back, and survives the row redrawing.
+        .confirmationDialog(
+            ShiftEndConfirmation.title,
+            isPresented: isConfirmingEnd,
+            titleVisibility: .visible,
+            presenting: shiftAwaitingEnd
+        ) { shift in
+            Button(ShiftEndConfirmation.confirmTitle, role: .destructive) {
+                shiftAwaitingEnd = nil
+                endShift()
+                // Only once the store says it ended: a refusal is the alert's.
+                if shift.lifecycleState == .ended {
+                    LifecycleAnnouncement.shiftEnded.post()
+                }
+            }
+            .accessibilityIdentifier("confirmEndShiftButton")
+            Button(ShiftEndConfirmation.keepTitle, role: .cancel) {
+                shiftAwaitingEnd = nil
+            }
+            .accessibilityIdentifier("keepShiftRunningButton")
+        } message: { _ in
+            Text(ShiftEndConfirmation.message)
+        }
+        // A shift ended from somewhere else, the Lock Screen or a shortcut,
+        // leaves nothing to ask about.
+        .onChange(of: activeShift?.id) { _, _ in shiftAwaitingEnd = nil }
         // Keep review state outside the List's recycled row. A row refresh
         // must not discard navigation or the correction awaiting confirmation.
         .sheet(item: $activeReview) { review in
@@ -140,6 +175,30 @@ struct WorkWorkspace: View {
         guard let focusRequest, focusRequest != handledFocusRequest else { return }
         proxy.scrollTo(focusRequest.destination, anchor: .top)
         handledFocusRequest = focusRequest
+    }
+
+    /// End Shift's first press: the question when the end would be accepted,
+    /// and the refusal at once when it would not.
+    ///
+    /// The rule is ``ShiftService/ensureEndable(_:)``, the one the end itself
+    /// and the Lock Screen's first End tap apply, so a driver is never asked to
+    /// confirm an end that would then be refused. A refused end goes straight
+    /// to the shell's own End, which says why exactly as it always has; nothing
+    /// is written either way until the driver answers.
+    private func requestEnd(of shift: Shift) {
+        do {
+            try ShiftService.ensureEndable(shift)
+            shiftAwaitingEnd = shift
+        } catch {
+            endShift()
+        }
+    }
+
+    private var isConfirmingEnd: Binding<Bool> {
+        Binding(
+            get: { shiftAwaitingEnd != nil },
+            set: { isShowing in if !isShowing { shiftAwaitingEnd = nil } }
+        )
     }
 }
 
