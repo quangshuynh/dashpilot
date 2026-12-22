@@ -42,6 +42,12 @@ struct MoneyWorkspace: View {
               let current = snapshot.current, current.period == period else { return nil }
         return current
     }
+    /// The same detailed records grouped by weekday and start time.
+    private var patterns: WorkingPatterns? {
+        guard case .loaded(let snapshot) = detailLoader.state,
+              let patterns = snapshot.patterns, patterns.period == period else { return nil }
+        return patterns
+    }
 
     var body: some View {
         List {
@@ -127,7 +133,7 @@ struct MoneyWorkspace: View {
                               includesExpenseRows: true, activityCalendar: calendar)
         }, store: loader, retryRevision: retryRevision))
         .modifier(PeriodLoading(request: period.map {
-            PeriodLoadRequest(period: $0, includesRouteDetails: true)
+            PeriodLoadRequest(period: $0, includesRouteDetails: true, patternsCalendar: calendar)
         }, store: detailLoader, retryRevision: detailRetryRevision))
         .sheet(isPresented: $isChoosingRange) {
             CustomRangeSheet(start: selection.customRange?.start ?? currentWeekStart,
@@ -269,6 +275,21 @@ struct MoneyWorkspace: View {
             Section {
                 if let detail {
                     MoneyWorkDetailRows(metrics: detail)
+                    if let period {
+                        NavigationLink { WorkingPatternsView(period: period) } label: {
+                            VStack(alignment: .leading, spacing: DashSpacing.xs) {
+                                Label("Work Patterns", systemImage: "calendar.day.timeline.left")
+                                    .dashFont(.emphasis)
+                                Text(patternsLinkDetail)
+                                    .dashFont(.supporting).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(minHeight: 44, alignment: .leading)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityHint("Groups this \(noun)'s completed shifts by the day and time they started")
+                        .accessibilityIdentifier("workPatternsLink")
+                    }
                 } else if detailLoader.state == .failed {
                     DashNotice(title: "Couldn't load time and mileage", message: "The figures above are unaffected.",
                                symbol: "exclamationmark.arrow.trianglehead.2.clockwise.rotate.90")
@@ -283,6 +304,16 @@ struct MoneyWorkspace: View {
                 Text("Total shift time runs from each start to end; working time excludes pauses and is what hourly rates divide by. Delivery active time counts overlapping deliveries once. Recorded mileage is the distance your accepted route samples support, not necessarily everything you drove. Delivery records are independent of shift gross and are never added to it.")
             }
         }
+    }
+
+    /// Under the Work Patterns link: the highest recorded rate by weekday when
+    /// the evidence names one, and otherwise what the screen holds.
+    private var patternsLinkDetail: String {
+        if let highlight = patterns?.highlight(.weekday) {
+            let day = highlight.group.key.title(calendar: calendar, locale: locale)
+            return "Highest gross per working hour: \(day). Days, start times and delivery durations."
+        }
+        return "Days, start times and delivery durations"
     }
 
     // MARK: Comparison

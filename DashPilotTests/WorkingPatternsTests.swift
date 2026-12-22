@@ -256,6 +256,69 @@ struct WorkingPatternsTests {
         #expect(highlight.comparedGroupCount == 2)
     }
 
+    // MARK: Wording
+
+    @Test("Each figure names its basis, and a group with nothing recorded says so in words")
+    func metricWording() throws {
+        let period = try month(2026, 10)
+        let locale = Locale(identifier: "en_US")
+        let patterns = try build([
+            shift(date(2026, 10, 2, 18), hours: 2, gross: 100),
+            shift(date(2026, 10, 9, 18), hours: 1, gross: nil)
+        ], period)
+        let friday = try group(patterns, weekday: 6).metrics
+        let monday = try group(patterns, weekday: 2).metrics
+
+        #expect(WorkingPatternMetric.grossPerWorkingHour.value(friday, locale: locale).text == "$50.00")
+        #expect(WorkingPatternMetric.grossPerWorkingHour.basis(friday) == "1 of 2 shifts with both earnings and working time")
+        #expect(WorkingPatternMetric.grossPerWorkingHour.isPartial(friday))
+        #expect(WorkingPatternMetric.recordedGross.basis(friday) == "1 of 2 shifts with an amount recorded")
+        #expect(WorkingPatternMetric.workingTime.value(friday, locale: locale).text == "3 hr")
+        #expect(!WorkingPatternMetric.workingTime.isPartial(friday))
+        #expect(WorkingPatternMetric.completedShifts.basis(friday) == "2 completed shifts · 3 hr working")
+        #expect(WorkingPatternMetric.grossPerWorkingHour.spokenStatement(group: "Friday", metrics: friday, locale: locale)
+                == "Friday, $50.00 gross earnings per working hour, based on 1 of 2 shifts with both earnings and working time. 2 completed shifts.")
+
+        for metric in WorkingPatternMetric.allCases {
+            let value = metric.value(monday, locale: locale)
+            #expect(value.text == "No completed shifts" && !value.isFigure)
+            #expect(metric.chartValue(monday) == nil, "A day nobody worked has no bar, not a zero")
+            #expect(metric.basis(monday) == nil)
+            #expect(metric.spokenStatement(group: "Monday", metrics: monday, locale: locale) == "Monday, no completed shifts.")
+        }
+
+        let unpaid = try build([shift(date(2026, 10, 2, 18), gross: nil)], period)
+        let unpaidFriday = try group(unpaid, weekday: 6).metrics
+        #expect(WorkingPatternMetric.grossPerWorkingHour.value(unpaidFriday, locale: locale).text == "Not available")
+        #expect(WorkingPatternMetric.recordedGross.value(unpaidFriday, locale: locale).text == "Not recorded")
+        #expect(WorkingPatternMetric.grossPerWorkingHour.spokenStatement(group: "Friday", metrics: unpaidFriday, locale: locale)
+                == "Friday, no gross earnings per working hour. None of its 1 completed shift has both a recorded amount and working time.")
+    }
+
+    @Test("The highest rate is stated as an observation from this period's records, never as advice")
+    func highlightWording() throws {
+        let period = try month(2026, 10)
+        let patterns = try build([
+            shift(date(2026, 10, 2, 18), hours: 2, gross: 120), shift(date(2026, 10, 9, 18), hours: 1, gross: 60),
+            shift(date(2026, 10, 5, 9), hours: 2, gross: 80), shift(date(2026, 10, 12, 9), hours: 1, gross: 40)
+        ], period)
+        let highlight = try #require(patterns.highlight(.weekday))
+        #expect(highlight.statement(calendar: calendar, locale: Locale(identifier: "en_US"))
+                == "Friday recorded the highest gross earnings per working hour: $60.00, based on 2 of 2 shifts with both earnings and working time.")
+        #expect(patterns.basisStatement == "4 completed shifts, each counted on the day and at the time it started.")
+        let wording = [highlight.statement(calendar: calendar, locale: Locale(identifier: "en_US")),
+                       WorkingPatternHighlight.caution,
+                       WorkingPatternHighlight.unavailableExplanation(.weekday),
+                       WorkingPatternHighlight.unavailableExplanation(.startTime),
+                       WorkingPatterns.durationNote] + WorkingPatterns.methodNotes
+        for sentence in wording {
+            for advice in ["best", "should", "will earn", "guarantee", "worst"] {
+                #expect(!sentence.lowercased().contains(advice), "\(sentence)")
+            }
+            #expect(!sentence.contains("\u{2014}"), "No em dashes in shown wording")
+        }
+    }
+
     // MARK: Delivery durations
 
     @Test("Durations fall in half-open ranges, so a delivery of exactly 15 or 60 minutes has one home")
@@ -363,8 +426,17 @@ struct WorkingPatternsStoreTests {
         #expect(metrics.deliverySummary.cancelled == 1)
 
         let financial = try await Task.detached {
-            try PeriodDataLoader.load(PeriodLoadRequest(period: period), in: container)
+            try PeriodDataLoader.load(PeriodLoadRequest(period: period, patternsCalendar: calendar), in: container)
         }.value
         #expect(financial.current == nil, "A financial read reports no delivery figures at all")
+        #expect(financial.patterns == nil, "Patterns need the deliveries only a detailed read realizes")
+
+        let patternsRequest = PeriodLoadRequest(period: period, includesRouteDetails: true, patternsCalendar: calendar)
+        let withPatterns = try await Task.detached { try PeriodDataLoader.load(patternsRequest, in: container) }.value
+        let patterns = try #require(withPatterns.patterns)
+        #expect(patterns.overall == withPatterns.current, "Patterns are grouped from the period's own records")
+        #expect(patterns.weekdays.first { $0.key == .weekday(6) }?.metrics.completedShiftCount == 1)
+        #expect(patterns.startTimes.first { $0.key == .startTime(.evening) }?.metrics.deliveryDurations.durations == [1_800, 2_700])
+        #expect(snapshot.patterns == nil, "Nothing is grouped unless a calendar is asked for")
     }
 }

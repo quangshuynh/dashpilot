@@ -13,6 +13,10 @@ nonisolated struct PeriodLoadRequest: Equatable, Sendable {
     /// When set with ``includesExpenseRows``, Money's activity slices are built
     /// in this calendar from the same records as the period's figures.
     var activityCalendar: Calendar?
+    /// When set with ``includesRouteDetails``, the period's completed shifts are
+    /// also grouped by weekday and start time in this calendar, from the same
+    /// records as the period's figures.
+    var patternsCalendar: Calendar?
 }
 
 /// Only the facts Home requested. Unread routes cannot become missing-mileage claims.
@@ -46,14 +50,16 @@ nonisolated struct PeriodDataSnapshot: Equatable, Sendable {
     let previous: PeriodMetrics?
     let money: MoneyPeriodSummary?
     let insights: InsightsSeries?
+    let patterns: WorkingPatterns?
 
     init(overview: HomePeriodSummary, current: PeriodMetrics?, previous: PeriodMetrics?,
-         money: MoneyPeriodSummary?, insights: InsightsSeries? = nil) {
+         money: MoneyPeriodSummary?, insights: InsightsSeries? = nil, patterns: WorkingPatterns? = nil) {
         self.overview = overview
         self.current = current
         self.previous = previous
         self.money = money
         self.insights = insights
+        self.patterns = patterns
     }
 }
 
@@ -124,9 +130,16 @@ nonisolated enum PeriodDataLoader {
                                        previous: previous, activity: activity)
         }
         try Task.checkCancellation()
+        // Patterns need deliveries, which only a detailed read realizes, and are
+        // grouped from exactly the records the period's own figures came from.
+        let patterns = try request.includesRouteDetails ? request.patternsCalendar.map { calendar in
+            try WorkingPatternsBuilder.build(shifts: currentRecords, in: request.period, calendar: calendar)
+        } : nil
+        try Task.checkCancellation()
         return PeriodDataSnapshot(overview: HomePeriodSummary(current),
                                   current: request.includesRouteDetails ? current : nil,
-                                  previous: request.includesRouteDetails ? previous : nil, money: money)
+                                  previous: request.includesRouteDetails ? previous : nil, money: money,
+                                  patterns: patterns)
     }
 
     private static func records(in period: ReportingPeriod, details: Bool, fuel: Bool, context: ModelContext) throws -> [PeriodShiftRecord] {
