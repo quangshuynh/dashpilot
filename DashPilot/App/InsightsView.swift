@@ -30,6 +30,11 @@ struct InsightsView: View {
         guard case .loaded(let snapshot) = loader.state else { return nil }
         return snapshot.insights?.showing(window)
     }
+    /// No completed shift anywhere in the store, as the last load read it.
+    private var isFirstRun: Bool {
+        guard case .loaded(let snapshot) = loader.state else { return false }
+        return !snapshot.hasAnyCompletedShift
+    }
     private var selected: InsightsWeek? {
         series?.weeks.first { $0.period == selectedPeriod }
     }
@@ -150,7 +155,10 @@ struct InsightsView: View {
                     }
                     .accessibilityIdentifier("insightsReportLink")
                 } else {
-                    DashNotice(title: "No records in these weeks", message: "Completed shifts and dated expenses appear here when you record them. Explore earlier weeks or return to Money to add an expense.", symbol: "chart.bar")
+                    let firstRun = FirstRunGuidance.notice(for: .insights)
+                    DashNotice(title: isFirstRun ? firstRun.title : "No records in these weeks",
+                               message: isFirstRun ? firstRun.message : "Completed shifts and dated expenses appear here when you record them. Explore earlier weeks or return to Money to add an expense.",
+                               symbol: "chart.bar")
                         .accessibilityIdentifier("insightsEmpty")
                 }
             } else if loader.state != .failed {

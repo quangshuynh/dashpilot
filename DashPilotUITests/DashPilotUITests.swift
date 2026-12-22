@@ -367,10 +367,20 @@ final class DashPilotUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Home"].appears())
         XCTAssertTrue(app.tabBars.buttons["Home"].isSelected)
         XCTAssertFalse(app.staticTexts["Local Data Unavailable"].exists)
+        // A driver with no completed shift is told where figures come from,
+        // not shown a week of zeroes.
+        let homeFirstRun = app.descendants(matching: .any)["homeEmptyWeek"]
+        XCTAssertTrue(scrollUntilHittable(homeFirstRun, in: app))
+        XCTAssertTrue(homeFirstRun.label.hasPrefix("No completed shifts yet."), homeFirstRun.label)
+        XCTAssertTrue(homeFirstRun.label.contains("appear here"), homeFirstRun.label)
         attachScreenshot("home-without-shift")
         XCTAssertTrue(scrollUntilHittable(app.buttons["homeMoneyButton"], in: app))
         app.buttons["homeMoneyButton"].tap()
         XCTAssertTrue(app.navigationBars["Money"].appears())
+        let moneyFirstRun = app.descendants(matching: .any)["moneyPeriodEmpty"]
+        XCTAssertTrue(moneyFirstRun.appears())
+        XCTAssertTrue(moneyFirstRun.label.hasPrefix("No completed shifts yet."), moneyFirstRun.label)
+        XCTAssertFalse(app.descendants(matching: .any)["moneyGross"].exists, "No figures are drawn before any record exists")
         attachScreenshot("money-workspace")
         openSettings(in: app)
         attachScreenshot("settings-overview")
@@ -779,6 +789,13 @@ final class DashPilotUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(onPixelGrid(close.frame.height), 44)
         close.tap()
         XCTAssertTrue(app.navigationBars["Settings"].appears())
+
+        // The first-run notice reads whole at the largest size.
+        goBack(in: app)
+        let firstRun = app.descendants(matching: .any)["homeEmptyWeek"]
+        XCTAssertTrue(scrollUntilHittable(firstRun, in: app, maxSwipes: 20))
+        XCTAssertTrue(firstRun.label.hasPrefix("No completed shifts yet."), firstRun.label)
+        attachScreenshot("home-first-run-largest-text")
     }
 
     /// Start a shift, see it running, correct when it started without stopping

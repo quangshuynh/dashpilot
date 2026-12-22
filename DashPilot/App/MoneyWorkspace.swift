@@ -31,6 +31,12 @@ struct MoneyWorkspace: View {
     private var preset: MoneyPeriodSelection.Preset? { selection.preset(asOf: now, calendar: calendar) }
     /// "week", "month" or "range", for sentences about the selection.
     private var noun: String { period?.unit.stepNoun ?? "period" }
+    /// No completed shift anywhere in the store, as the last load read it.
+    private var isFirstRun: Bool {
+        guard case .loaded(let snapshot) = loader.state else { return false }
+        return !snapshot.hasAnyCompletedShift
+    }
+
     private var summary: MoneyPeriodSummary? {
         guard case .loaded(let snapshot) = loader.state,
               snapshot.money?.metrics.period == period else { return nil }
@@ -68,10 +74,16 @@ struct MoneyWorkspace: View {
                     // A grid of "Not available" figures would say nothing more
                     // than this, and "0 of 0 shifts" reads like a measurement.
                     Section {
-                        DashNotice(title: "Nothing recorded in this \(noun)",
-                                   message: "Completed shifts and expenses dated in this \(noun) appear here. Choose another period or add an expense.",
-                                   symbol: "calendar")
-                            .accessibilityIdentifier("moneyPeriodEmpty")
+                        if isFirstRun, !summary.hasAnyExpense {
+                            let notice = FirstRunGuidance.notice(for: .money)
+                            DashNotice(title: notice.title, message: notice.message, symbol: "calendar")
+                                .accessibilityIdentifier("moneyPeriodEmpty")
+                        } else {
+                            DashNotice(title: "Nothing recorded in this \(noun)",
+                                       message: "Completed shifts and expenses dated in this \(noun) appear here. Choose another period or add an expense.",
+                                       symbol: "calendar")
+                                .accessibilityIdentifier("moneyPeriodEmpty")
+                        }
                     }
                 } else {
                     MoneySummarySection(metrics: summary.metrics, noun: noun)

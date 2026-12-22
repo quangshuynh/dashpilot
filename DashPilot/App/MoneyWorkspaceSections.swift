@@ -16,7 +16,9 @@ struct MoneySummarySection: View {
         Section {
             DashMetric(value: metrics.recordedGrossEarnings?.formatted(locale: locale) ?? "Earnings not recorded",
                        label: "Recorded gross earnings",
-                       detail: "Based on \(metrics.earningsCoverage.statement(noun: "completed shift"))",
+                       detail: metrics.completedShiftCount == 0
+                           ? "No completed shifts in this \(noun)"
+                           : "Based on \(metrics.earningsCoverage.statement(noun: "completed shift"))",
                        isFigure: metrics.recordedGrossEarnings != nil, emphasis: .financial, keepsFigureTogether: true)
                 .padding(.vertical, DashSpacing.md)
                 .listRowBackground(ShiftActivityPalette.cloud)

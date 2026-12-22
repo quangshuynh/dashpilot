@@ -334,8 +334,18 @@ struct PeriodSummaryView: View {
         Section {
             // Deliberately not a grid of zeroes. A week nobody drove is a week
             // with no records, not a week of no earnings and no miles.
-            DashNotice(title: metrics.emptyStatement, symbol: "calendar")
-                .accessibilityIdentifier("periodEmptyState")
+            if isFirstRun, metrics.expenses.recordCount == 0 {
+                let notice = FirstRunGuidance.notice(for: .periodSummary)
+                DashNotice(title: notice.title, message: notice.message, symbol: "calendar")
+                    .accessibilityIdentifier("periodEmptyState")
+            } else {
+                // Expenses dated in the period are listed below, so only an
+                // entirely empty period suggests looking elsewhere.
+                DashNotice(title: metrics.emptyStatement,
+                           message: metrics.expenses.recordCount == 0 ? FirstRunGuidance.otherPeriodSuggestion : nil,
+                           symbol: "calendar")
+                    .accessibilityIdentifier("periodEmptyState")
+            }
         }
     }
 
@@ -1020,6 +1030,12 @@ struct PeriodSummaryView: View {
     private var metrics: PeriodMetrics? {
         guard case .loaded(let snapshot) = loader.state, snapshot.current?.period == period else { return nil }
         return snapshot.current
+    }
+
+    /// No completed shift anywhere in the store, as the last load read it.
+    private var isFirstRun: Bool {
+        guard case .loaded(let snapshot) = loader.state else { return false }
+        return !snapshot.hasAnyCompletedShift
     }
 
     private var comparison: PeriodComparison? {
