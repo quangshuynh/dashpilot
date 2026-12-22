@@ -274,6 +274,15 @@ nonisolated enum LaunchArgument {
     /// and in memory.
     static let seededLongHistory = "-dashpilot-seeded-long-history"
 
+    /// A throwaway store holding five weeks of invented work on a regular
+    /// schedule, for Work Patterns: shifts on six weekdays and in every part of
+    /// the day, delivered deliveries of varied lengths, cancellations, and a
+    /// few shifts with no amount so coverage is visibly partial. Nothing runs
+    /// today, so Last Week and the weeks before it are complete.
+    ///
+    /// Every time and amount is invented. Debug builds only, and in memory.
+    static let seededWorkPatterns = "-dashpilot-seeded-work-patterns"
+
     /// Runs with Core Location replaced by the stub the tests and previews use,
     /// reporting When In Use with full accuracy and producing no positions.
     ///
@@ -347,7 +356,8 @@ nonisolated enum LaunchArgument {
         seededFinishedDelivery,
         seededOlderWeeks,
         seededOlderWeeksOnly,
-        seededLongHistory
+        seededLongHistory,
+        seededWorkPatterns
     ]
 
     /// Whether this launch is running over synthetic, in-memory data.

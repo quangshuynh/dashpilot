@@ -79,6 +79,9 @@ enum AppModelContainer {
         if LaunchArgument.isPresent(LaunchArgument.seededLongHistory) {
             return try PreviewSupport.seededLongHistoryContainer()
         }
+        if LaunchArgument.isPresent(LaunchArgument.seededWorkPatterns) {
+            return try PreviewSupport.seededWorkPatternsContainer()
+        }
         if LaunchArgument.isPresent(LaunchArgument.seededOlderWeeksOnly) {
             return try PreviewSupport.seededOlderWeeksContainer(includingCurrentWeek: false)
         }
