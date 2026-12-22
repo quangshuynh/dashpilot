@@ -60,6 +60,9 @@ struct MoneyWorkspace: View {
             Section {
                 presetMenu
                 periodHeading
+                    // A centred heading would otherwise start its separator
+                    // under the title, out of line with the row above.
+                    .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                 if let period, period.contains(now) {
                     Text("\(period.unit == .custom ? "Range" : noun.capitalized) in progress. Only completed shifts contribute so far.")
                         .dashFont(.supporting).foregroundStyle(.secondary)
