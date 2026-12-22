@@ -161,16 +161,45 @@ struct WorkWorkspace: View {
         // leaves nothing to ask about.
         .onChange(of: activeShift?.id) { _, _ in shiftAwaitingEnd = nil }
         // Keep review state outside the List's recycled row. A row refresh
-        // must not discard navigation or the correction awaiting confirmation.
+        // must not discard navigation, typing, or a question waiting for its
+        // answer, such as the one Remove asks in a delivery's editors.
         .sheet(item: $activeReview) { review in
             if let activeShift {
                 switch review {
                 case .grouping: OfferCorrectionView(shift: activeShift)
                 case .stack: StackEditorView(shift: activeShift)
                 case .recovery: DeliveryRecoveryView(shift: activeShift)
+                case .pickupPlace(let id):
+                    if let numbered = inProgressDelivery(id, of: activeShift) {
+                        PickupPlaceEditor(numbered: numbered)
+                    }
+                case .expectedEarnings(let id):
+                    if let numbered = inProgressDelivery(id, of: activeShift) {
+                        DeliveryExpectedEarningsEditor(numbered: numbered)
+                    }
                 }
             }
         }
+        // A delivery finished or cancelled from somewhere else, the Lock
+        // Screen or a shortcut, leaves nothing to edit, so its editor closes as
+        // it did when the delivery's card presented it.
+        .onChange(of: reviewedDeliveryIsInProgress) { _, isInProgress in
+            if !isInProgress { activeReview = nil }
+        }
+    }
+
+    /// The delivery a delivery editor is open for, while it is still in
+    /// progress on this shift, with the number its card shows.
+    private func inProgressDelivery(_ id: UUID, of shift: Shift) -> NumberedDelivery? {
+        shift.numberedActiveDeliveries.first { $0.id == id }
+    }
+
+    /// Whether the delivery an editor is open for is still in progress. True
+    /// while no delivery editor is open, so nothing is read for one.
+    private var reviewedDeliveryIsInProgress: Bool {
+        guard let id = activeReview?.deliveryID else { return true }
+        guard let activeShift else { return false }
+        return inProgressDelivery(id, of: activeShift) != nil
     }
 
     private func revealRequestedSection(using proxy: ScrollViewProxy) {
@@ -204,8 +233,26 @@ struct WorkWorkspace: View {
     }
 }
 
-nonisolated enum ActiveDeliveryReview: String, Identifiable {
+/// What Work's one review sheet shows.
+///
+/// A delivery's editors name the delivery they edit rather than holding it,
+/// so the sheet always shows the delivery as the store has it, and closes
+/// once that delivery is no longer in progress.
+nonisolated enum ActiveDeliveryReview: Hashable, Identifiable {
     case grouping, stack, recovery
+    /// One delivery's pickup place, opened from its card.
+    case pickupPlace(UUID)
+    /// One delivery's expected pay, opened from its card.
+    case expectedEarnings(UUID)
 
-    var id: String { rawValue }
+    var id: Self { self }
+
+    /// The delivery an editor is open for; `nil` for the reviews of the
+    /// whole shift.
+    var deliveryID: UUID? {
+        switch self {
+        case .pickupPlace(let id), .expectedEarnings(let id): return id
+        case .grouping, .stack, .recovery: return nil
+        }
+    }
 }

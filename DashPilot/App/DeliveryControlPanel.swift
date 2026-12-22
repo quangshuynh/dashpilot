@@ -163,7 +163,9 @@ struct DeliveryControlPanel: View {
                             position: positions[numbered.id] ?? 1,
                             inProgressCount: positions.count,
                             advance: { advance(numbered) },
-                            cancel: { pendingCancellation = numbered }
+                            cancel: { pendingCancellation = numbered },
+                            editPickupPlace: { review(.pickupPlace(numbered.id)) },
+                            editExpectedEarnings: { review(.expectedEarnings(numbered.id)) }
                         )
                     }
                 }
@@ -738,16 +740,19 @@ private struct ActiveDeliveryCard: View {
     let advance: () -> Void
     let cancel: () -> Void
 
+    /// Opens this delivery's pickup place editor, from the card's secondary
+    /// pickup control. A sheet rather than a navigation push, because naming a
+    /// pickup is a short aside from the running shift rather than somewhere to
+    /// be. Work presents it rather than the card: the list redraws its rows,
+    /// and a redrawn row must not take the editor's typing, or the question its
+    /// Remove asks, with it.
+    let editPickupPlace: () -> Void
+
+    /// Opens this delivery's expected pay editor, from the card's secondary
+    /// expected-pay control, for the same reasons and in the same way.
+    let editExpectedEarnings: () -> Void
+
     @Environment(\.locale) private var locale
-
-    /// Presented from the card's secondary pickup control. Sheet state rather
-    /// than a navigation push, because naming a pickup is a short aside from the
-    /// running shift rather than somewhere to be.
-    @State private var isEditingPickupPlace = false
-
-    /// Presented from the card's secondary expected-pay control, for the same
-    /// reason and in the same shape.
-    @State private var isEditingExpectedEarnings = false
 
     private var delivery: Delivery { numbered.delivery }
 
@@ -806,12 +811,6 @@ private struct ActiveDeliveryCard: View {
             secondaryControls
         }
         .padding(.vertical, DashSpacing.sm)
-        .sheet(isPresented: $isEditingPickupPlace) {
-            PickupPlaceEditor(numbered: numbered)
-        }
-        .sheet(isPresented: $isEditingExpectedEarnings) {
-            DeliveryExpectedEarningsEditor(numbered: numbered)
-        }
     }
 
     /// Which delivery this is, where it is on its route, what state it is in
@@ -965,7 +964,7 @@ private struct ActiveDeliveryCard: View {
     /// identically with no amount on it.
     private var expectedEarningsControl: some View {
         Button {
-            isEditingExpectedEarnings = true
+            editExpectedEarnings()
         } label: {
             Label(
                 numbered.expectedEarningsActionTitle(hasExpected: delivery.expectedEarnings != nil),
@@ -994,7 +993,7 @@ private struct ActiveDeliveryCard: View {
     /// from a recent place, or dismissed and ignored entirely.
     private var pickupPlaceControl: some View {
         Button {
-            isEditingPickupPlace = true
+            editPickupPlace()
         } label: {
             Label(
                 numbered.pickupPlaceActionTitle(hasPlace: delivery.pickupPlace != nil),
