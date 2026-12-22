@@ -366,6 +366,12 @@ nonisolated struct PeriodMetrics: Equatable, Sendable {
     /// How many completed shifts ``elapsedDuration`` adds up.
     var elapsedCoverage: MetricCoverage = .none
 
+    /// How long each delivered delivery took, accepted to delivered, as a
+    /// distribution. Filled only by a read that realizes deliveries; a
+    /// financial read leaves it empty, exactly as it leaves the delivery
+    /// summary empty, and nothing presents it from such a read.
+    var deliveryDurations: DeliveryDurationDistribution = .none
+
     /// A period with no completed shift in it.
     ///
     /// Every figure is absent rather than zero. A week nobody drove is not a
