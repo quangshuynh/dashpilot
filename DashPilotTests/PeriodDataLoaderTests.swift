@@ -156,9 +156,40 @@ struct PeriodDataLoaderTests {
         cancelled.cancel()
         await secondGate.release()
         await cancelled.value
-        #expect(store.state == .loading)
+        #expect(store.state == .loaded(new), "A cancelled refresh leaves the last figures for the same request")
         await store.load(key: .init(request: key.request, revision: 3)) { new }
         #expect(store.state == .loaded(new))
+    }
+
+    @Test("A refresh keeps the figures on screen until new ones arrive; another period never shows them")
+    func refreshKeepsShownFiguresButNeverAcrossPeriods() async throws {
+        let old = try await load()
+        try shift(earnings: 50)
+        try context.save()
+        let new = try await load()
+        let store = PeriodLoadStore()
+        let request = PeriodLoadRequest(period: period)
+        await store.load(key: .init(request: request)) { old }
+        let gate = LoadGate()
+        let refresh = Task { await store.load(key: .init(request: request, revision: 1)) { await gate.wait(); return new } }
+        await gate.awaitStarted()
+        #expect(store.state == .loaded(old), "Saving or returning to the app does not blank the figures")
+        await gate.release()
+        await refresh.value
+        #expect(store.state == .loaded(new))
+
+        let other = try #require(period.precedingEquivalent(using: Calendar(identifier: .gregorian)))
+        let otherGate = LoadGate()
+        let switching = Task { await store.load(key: .init(request: PeriodLoadRequest(period: other))) { await otherGate.wait(); return old } }
+        await otherGate.awaitStarted()
+        #expect(store.state == .loading, "Another period's figures are never shown while it loads")
+        await otherGate.release()
+        await switching.value
+
+        let failing = PeriodLoadRequest(period: period)
+        await store.load(key: .init(request: failing, revision: 5)) { new }
+        await store.load(key: .init(request: failing, revision: 6)) { throw SyntheticFailure.read }
+        #expect(store.state == .failed, "A failed refresh says so rather than keeping figures it could not confirm")
     }
 
     @Test func pausesAndPartialRoutesKeepTheSameFinancialFacts() async throws {

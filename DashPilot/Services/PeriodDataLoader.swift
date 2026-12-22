@@ -179,6 +179,13 @@ nonisolated enum PeriodDataLoader {
 
 /// Scene-local state, with no persistence or global cache. A cancelled or superseded
 /// request cannot publish, including when its underlying operation ignores cancellation.
+///
+/// A refresh of the request already on screen, after a save or on returning to
+/// the app, keeps the figures it shows until the new ones arrive. Blanking them
+/// for a read that usually takes milliseconds flashed a loading state, moved
+/// VoiceOver focus and briefly hid figures the driver was reading. A different
+/// request, such as another period, always starts from loading, so one
+/// period's figures are never shown as another's.
 @MainActor @Observable
 final class PeriodLoadStore {
     enum State: Equatable {
@@ -190,6 +197,8 @@ final class PeriodLoadStore {
     private(set) var state: State = .loading
     private var generation = 0
     private var completedKey: Key?
+    /// The request the loaded figures were built for.
+    private var loadedRequest: PeriodLoadRequest?
 
     struct Key: Equatable {
         let request: PeriodLoadRequest?
@@ -201,7 +210,11 @@ final class PeriodLoadStore {
         completedKey = nil
         generation += 1
         let ticket = generation
-        state = .loading
+        let refreshesShownFigures = if case .loaded = state { loadedRequest == key.request } else { false }
+        if !refreshesShownFigures {
+            state = .loading
+            loadedRequest = nil
+        }
         let worker = Task.detached(priority: .userInitiated) { try await operation() }
         let result = await withTaskCancellationHandler {
             await worker.result
@@ -212,9 +225,11 @@ final class PeriodLoadStore {
         switch result {
         case .success(let snapshot):
             state = .loaded(snapshot)
+            loadedRequest = key.request
             completedKey = key
         case .failure:
             state = .failed
+            loadedRequest = nil
         }
     }
 }
