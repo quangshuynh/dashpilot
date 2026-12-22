@@ -21,10 +21,18 @@ import Foundation
 /// Earlier Weeks shows. The only boundary is the week in progress: there is
 /// nothing later to show. A window that reaches it becomes the latest window
 /// again, which follows the calendar as weeks end.
+///
+/// ## Weeks survive a time zone change
+///
+/// A week is kept as the instant in its middle, three and a half days from
+/// either edge, never as its first instant. Monday 00:00 in New York is Sunday
+/// evening in Los Angeles, so a week kept by its start moved to the week before
+/// when the device changed zone. No zone change moves an instant far enough to
+/// carry the middle of a week into another week.
 nonisolated struct InsightsNavigation: Equatable, Sendable {
-    /// The start of the window's last week, or `nil` to follow the current week.
+    /// The middle of the window's last week, or `nil` to follow the current week.
     private(set) var windowEnd: Date?
-    /// The start of the selected week, or `nil` for the window's newest week.
+    /// The middle of the selected week, or `nil` for the window's newest week.
     private(set) var selectedWeek: Date?
 
     init(windowEnd: Date? = nil, selectedWeek: Date? = nil) {
@@ -36,8 +44,8 @@ nonisolated struct InsightsNavigation: Equatable, Sendable {
     /// week follows the calendar; an earlier one stays fixed.
     init(initialPeriod: ReportingPeriod?, asOf now: Date) {
         let isCurrent = initialPeriod?.contains(now) == true
-        self.init(windowEnd: isCurrent ? nil : initialPeriod?.start,
-                  selectedWeek: isCurrent ? nil : initialPeriod?.start)
+        self.init(windowEnd: isCurrent ? nil : initialPeriod?.middle,
+                  selectedWeek: isCurrent ? nil : initialPeriod?.middle)
     }
 
     func window(asOf now: Date, calendar: Calendar) -> InsightsWindow? {
@@ -76,8 +84,8 @@ nonisolated struct InsightsNavigation: Equatable, Sendable {
     /// immediately before the window that was showing.
     mutating func showEarlierWeeks(asOf now: Date, calendar: Calendar) {
         guard let preceding = window(asOf: now, calendar: calendar)?.precedingWeek else { return }
-        windowEnd = preceding.start
-        selectedWeek = preceding.start
+        windowEnd = preceding.middle
+        selectedWeek = preceding.middle
     }
 
     /// The eight weeks ending with the current one, selecting the current week.
@@ -90,9 +98,8 @@ nonisolated struct InsightsNavigation: Equatable, Sendable {
     /// shows; anything else is ignored rather than becoming a selection that
     /// silently resolves to another week.
     mutating func select(_ weekStart: Date, asOf now: Date, calendar: Calendar) {
-        guard let weeks = window(asOf: now, calendar: calendar)?.weeks,
-              weeks.contains(where: { $0.start == weekStart }) else { return }
-        selectedWeek = weekStart
+        guard let week = window(asOf: now, calendar: calendar)?.weeks.first(where: { $0.start == weekStart }) else { return }
+        selectedWeek = week.middle
     }
 
     mutating func selectPrevious(asOf now: Date, calendar: Calendar) {
@@ -101,9 +108,9 @@ nonisolated struct InsightsNavigation: Equatable, Sendable {
               let previous = selected.previous(using: calendar) else { return }
         if selected == window.weeks.first {
             // Past the window's first week: the previous page, newest week.
-            windowEnd = window.precedingWeek.start
+            windowEnd = window.precedingWeek.middle
         }
-        selectedWeek = previous.start
+        selectedWeek = previous.middle
     }
 
     mutating func selectNext(asOf now: Date, calendar: Calendar) {
@@ -120,11 +127,16 @@ nonisolated struct InsightsNavigation: Equatable, Sendable {
             )
             if let pageEnd, let endWeek = ReportingPeriod(unit: .week, containing: pageEnd, calendar: calendar),
                endWeek.end <= now {
-                windowEnd = endWeek.start
+                windowEnd = endWeek.middle
             } else {
                 windowEnd = nil
             }
         }
-        selectedWeek = next.start
+        selectedWeek = next.middle
     }
+}
+
+nonisolated private extension ReportingPeriod {
+    /// Halfway between the period's edges: Thursday around midday for a week.
+    var middle: Date { start.addingTimeInterval(end.timeIntervalSince(start) / 2) }
 }
