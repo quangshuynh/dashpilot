@@ -1689,11 +1689,17 @@ final class DashPilotUITests: XCTestCase {
             XCTAssertTrue(scrollUntilHittable(control, in: app), "\(identifier) is offered for this stack")
             XCTAssertGreaterThanOrEqual(onPixelGrid(control.frame.height), 44, "\(identifier) is a full-size target")
         }
+        // Back to the top before leaving: those controls sit at the foot of the
+        // list, and a row scrolled that far out of view leaves the
+        // accessibility tree, so the running shift's status could not be read
+        // on returning.
+        let shiftStatus = app.descendants(matching: .any)["activeShiftStatus"]
+        XCTAssertTrue(scrollToTop(reaching: shiftStatus, in: app))
 
         XCUIDevice.shared.press(.home)
         app.activate()
         XCTAssertTrue(
-            app.descendants(matching: .any)["activeShiftStatus"].appears(),
+            shiftStatus.appears(),
             "The shift is still running; returning to the app ends nothing"
         )
         XCTAssertTrue(scrollTo(accepted, in: app), "Both deliveries are still on screen")
