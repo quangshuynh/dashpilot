@@ -92,7 +92,7 @@ struct InsightsView: View {
                 Button {
                     navigation.showEarlierWeeks(asOf: now, calendar: calendar)
                 } label: { navigationLabel("Earlier Weeks", symbol: "chevron.left") }
-                .accessibilityLabel("Earlier weeks")
+                .accessibilityLabel("Earlier Weeks")
                 .accessibilityHint("Shows the eight weeks before these")
                 .accessibilityIdentifier("insightsEarlierWeeks")
             } trailing: {

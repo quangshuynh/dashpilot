@@ -533,6 +533,20 @@ final class DashPilotUITests: XCTestCase {
     private func assertMoneyWeekBrowsing(in app: XCUIApplication) {
         let range = app.descendants(matching: .any)["moneyDateRange"]
         XCTAssertTrue(range.appears())
+        let menu = app.buttons["moneyPeriodMenu"]
+        let previous = app.buttons["moneyPreviousWeek"]
+        let next = app.buttons["moneyNextWeek"]
+        XCTAssertEqual(previous.label, "Previous week")
+        XCTAssertEqual(next.label, "Next week")
+        XCTAssertEqual(menu.label, "Reporting period")
+        XCTAssertEqual(menu.value as? String, "This Week")
+        for control in [previous, next] {
+            XCTAssertGreaterThanOrEqual(onPixelGrid(control.frame.height), 44, "\(control.label) is a comfortable target")
+            XCTAssertGreaterThanOrEqual(onPixelGrid(control.frame.width), 44, "\(control.label) is a comfortable target")
+        }
+        // The figures on screen before browsing, read again after returning.
+        let gross = app.descendants(matching: .any)["moneyGross"]
+        let grossBefore = gross.exists ? gross.label : nil
         var visited = [range.label]
         for step in 1...3 {
             app.buttons["moneyPreviousWeek"].tap()
@@ -547,6 +561,10 @@ final class DashPilotUITests: XCTestCase {
         }
         XCTAssertFalse(app.buttons["moneyNextWeek"].isEnabled, "Nothing is offered past the current week")
         XCTAssertTrue(range.label.hasPrefix("This Week"), range.label)
+        if let grossBefore {
+            XCTAssertTrue(waitUntil { gross.exists && gross.label == grossBefore },
+                          "Browsing away and back shows the same figures: \(gross.label)")
+        }
 
         func choose(_ preset: String) {
             // The menu is the first row; at AX5 a partly scrolled list leaves
@@ -558,6 +576,11 @@ final class DashPilotUITests: XCTestCase {
             option.tap()
         }
         choose("lastWeek")
+        XCTAssertTrue(waitUntil { range.label.hasPrefix("Last Week") }, range.label)
+        XCTAssertEqual(menu.value as? String, "Last Week")
+        previous.tap()
+        XCTAssertTrue(waitUntil { menu.value as? String == "Earlier Week" }, "\(String(describing: menu.value))")
+        next.tap()
         XCTAssertTrue(waitUntil { range.label.hasPrefix("Last Week") }, range.label)
         XCTAssertTrue(range.label.contains(visited[1].components(separatedBy: ", ").dropFirst().joined(separator: ", ")))
         XCTAssertTrue(app.buttons["moneyNextWeek"].isEnabled)
@@ -571,6 +594,8 @@ final class DashPilotUITests: XCTestCase {
         apply.tap()
         XCTAssertTrue(waitUntil { range.label.hasPrefix("Custom reporting range") }, range.label)
         XCTAssertTrue(app.buttons["moneyChangeDates"].exists)
+        XCTAssertEqual(app.buttons["moneyChangeDates"].label, "Change custom date range")
+        XCTAssertEqual(menu.value as? String, "Custom Range")
         XCTAssertFalse(app.buttons["moneyNextWeek"].exists, "No week arrows for a chosen range")
         let custom = range.label
         attachScreenshot("money-custom-range")

@@ -189,7 +189,8 @@ struct MoneyWorkspace: View {
             .frame(minHeight: 44)
         }
         .accessibilityLabel("Reporting period")
-        .accessibilityValue(preset?.title ?? "Earlier week")
+        .accessibilityValue(preset?.title ?? "Earlier Week")
+        .accessibilityInputLabels(["Period", "Reporting period"])
         .accessibilityIdentifier("moneyPeriodMenu")
     }
 
@@ -225,6 +226,7 @@ struct MoneyWorkspace: View {
                     }
                     .buttonStyle(.bordered)
                     .accessibilityLabel("Change custom date range")
+                    .accessibilityInputLabels(["Change Dates", "Change custom date range"])
                     .accessibilityIdentifier("moneyChangeDates")
                 }
             }

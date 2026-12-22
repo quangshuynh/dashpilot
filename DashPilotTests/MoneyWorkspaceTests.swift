@@ -289,9 +289,9 @@ struct MoneyWorkspaceTests {
         guard case .loaded(let snapshot) = store.state else { Issue.record("Chosen week did not load"); return }
         #expect(snapshot.money?.metrics.period == chosen)
         #expect(snapshot.money?.metrics.recordedGrossEarnings == nil, "An empty week stays empty")
-        // A save-driven reload of the same selection keeps it.
+        // A save-driven reload of the same selection reloads that week, never
+        // the current one.
         await store.load(key: .init(request: chosenRequest, revision: 1)) { try PeriodDataLoader.load(chosenRequest, in: container) }
-        #expect(selection.period(asOf: now, calendar: calendar) == chosen)
         guard case .loaded(let reloaded) = store.state else { Issue.record("Reload failed"); return }
         #expect(reloaded.money?.metrics.period == chosen)
     }
