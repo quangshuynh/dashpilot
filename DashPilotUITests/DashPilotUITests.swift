@@ -652,6 +652,31 @@ final class DashPilotUITests: XCTestCase {
         let tips = app.descendants(matching: .any)["moneyAdditionalTips"]
         XCTAssertTrue(scrollUntilHittable(tips, in: app, maxSwipes: Self.moneyScrollSwipes))
         XCTAssertTrue(tips.label.contains("never added to shift gross") || tips.label.contains("No additional tips"), tips.label)
+        // Work Patterns opens on the same week. Each of its two days holds one
+        // shift with an amount, too thin to name a highest rate, and every day
+        // is a row stating its paired rate. At AX5 the rows replace the charts.
+        let patternsLink = app.descendants(matching: .any)["workPatternsLink"]
+        XCTAssertTrue(scrollUntilHittable(patternsLink, in: app, maxSwipes: Self.moneyScrollSwipes))
+        patternsLink.tap()
+        let firstDay = app.descendants(matching: .any).matching(identifier: "workPatternRow-weekday").firstMatch
+        XCTAssertTrue(scrollUntilHittable(firstDay, in: app, maxSwipes: Self.moneyScrollSwipes), app.debugDescription)
+        XCTAssertEqual(app.descendants(matching: .any)["patternsChart-weekday"].exists, visualDefault,
+                       "The weekday chart is drawn at the default size only")
+        XCTAssertFalse(app.descendants(matching: .any)["patternsHighlight-weekday"].exists,
+                       "One shift with an amount per day names no highest rate")
+        for rate in ["$28.75", "$24.00"] {
+            let day = app.descendants(matching: .any).matching(
+                NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "workPatternRow-weekday", rate)
+            ).firstMatch
+            XCTAssertTrue(scrollUntilHittable(day, in: app, maxSwipes: Self.moneyScrollSwipes), rate)
+        }
+        let median = app.descendants(matching: .any)["deliveryDurationMedian"]
+        XCTAssertTrue(scrollUntilHittable(median, in: app, maxSwipes: Self.moneyScrollSwipes), app.debugDescription)
+        XCTAssertEqual(app.descendants(matching: .any)["deliveryDurationChart"].exists, visualDefault,
+                       "The duration chart is drawn at the default size only")
+        attachMoneyScreenshot("money-work-patterns", focusing: median, in: app)
+        goBack(in: app)
+        XCTAssertTrue(app.navigationBars["Money"].appears())
         if visualDefault {
             let chart = app.descendants(matching: .any)["moneyActivityChart"]
             XCTAssertTrue(scrollUntilHittable(chart, in: app, maxSwipes: Self.moneyScrollSwipes))

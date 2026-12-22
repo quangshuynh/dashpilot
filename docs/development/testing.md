@@ -38,7 +38,9 @@ the figures on screen while one for another period, or a failed one, never does.
 midnight and DST, Monday-first order whatever the device's first weekday), the paired gross per
 working hour, missing amounts kept apart from recorded zero, the evidence rule for naming a highest
 rate (two contributing shifts in each of two groups, no ties) and the delivery duration median,
-range and bins with cancelled and unfinished deliveries left out. `FirstRunGuidanceTests` checks
+range and bins with cancelled and unfinished deliveries left out. The Money AX5 journey opens Work
+Patterns on its seeded week and checks each day's row and paired rate, that one paid shift per day
+names no highest rate, and that at that size rows replace both charts. `FirstRunGuidanceTests` checks
 every screen's first-run notice says what will appear and contains no prediction, sample wording or
 em dash. `RecordIntegrityTests` corrects, cancels and deletes records in a real in-memory store and
 then reads the period figures, Work Patterns, the activity chart and the export together: a start
