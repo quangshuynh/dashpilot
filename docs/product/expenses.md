@@ -77,7 +77,7 @@ after recorded expenses. `Estimated net after fuel` with its per-working-hour an
 rates follows, each over its own paired subset of shifts. The estimates use the same delivery and
 route read as the time and distance section. See [Estimated fuel and net](estimated-fuel.md#in-the-money-workspace).
 
-![Fuel category filtering and the separate partial-route fuel estimate](../images/screenshots/money-filter-fuel.png){ width="260" }
+![Fuel and estimated net: recorded fuel purchases kept apart from the partial-route fuel estimate and the estimated net after fuel](../images/screenshots/money-filter-fuel.png){ width="260" }
 
 All Recorded Expenses opens the full ledger. Period Summaries starts on Money's selected week and
 provides days, weeks, months, custom ranges, comparisons and explicit JSON/CSV export. No expense
