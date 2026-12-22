@@ -131,18 +131,20 @@ struct WorkWorkspace: View {
             .onAppear { revealRequestedSection(using: proxy) }
         }
         // The question End Shift asks, attached to the whole screen rather
-        // than to the button, so it is presented as the screen's own sheet of
-        // choices with its explicit way back, and survives the row redrawing.
-        .confirmationDialog(
+        // than to the button, so it survives the row redrawing. It is an alert
+        // because an alert always shows both choices: on iOS 26 a confirmation
+        // dialog opens as a popover on the iPhone and leaves out its cancel
+        // button, and Keep Shift Running is the question's explicit way back.
+        .alert(
             ShiftEndConfirmation.title,
             isPresented: isConfirmingEnd,
-            titleVisibility: .visible,
             presenting: shiftAwaitingEnd
         ) { shift in
             Button(ShiftEndConfirmation.confirmTitle, role: .destructive) {
                 shiftAwaitingEnd = nil
                 endShift()
-                // Only once the store says it ended: a refusal is the alert's.
+                // Only once the store says it ended: a refusal is said by
+                // the shell's own alert.
                 if shift.lifecycleState == .ended {
                     LifecycleAnnouncement.shiftEnded.post()
                 }

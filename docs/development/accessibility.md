@@ -44,7 +44,9 @@ rules. The wording lives in the domain (`ShiftControl`, `ShiftEndConfirmation`, 
   is shared between them.
 - **Asked before anything is destroyed.** `End Shift` asks `End This Shift?` with a destructive
   `End Shift` and `Keep Shift Running`, only when the end would be accepted: a shift with a delivery
-  in progress is refused at once, by `ShiftService.ensureEndable`. `Remove Pickup Place` and
+  in progress is refused at once, by `ShiftService.ensureEndable`. The question is an alert, because
+  iOS 26 opens a confirmation dialog on the iPhone as a popover and leaves out its cancel button, and
+  the way back has to be shown and named. `Remove Pickup Place` and
   `Remove Expected Pay` ask a question naming what goes and from which delivery. Cancelling a
   delivery already asked `Cancel Delivery 2?`.
 - **Said once it is recorded.** VoiceOver hears a short, high-priority announcement after a change
@@ -92,7 +94,7 @@ Voice Control need a physical device:
 | Each announcement is heard once after Start, Park, Resume Driving, Pause, Resume, End, a step, Add Delivery, Cancel and an Edit Stack change, and is not cut off by the screen change | Not provable | Required |
 | The headings rotor moves card to card with two or three deliveries in progress | Accessibility Inspector | Required |
 | Voice Control `Show names` shows the printed titles, and `Tap Delivered`, `Tap Park`, `Tap End Shift` work | Not provable | Required |
-| End Shift's question shows both choices on the phone and on iPad, where a dialog can be a popover | Screenshot | Recommended |
+| End Shift's question shows both choices on iPad as it does on the phone, where a UI journey asserts them | Screenshot | Recommended |
 | AX5: the running shift, a card, End's question and the removal questions are whole and reachable | Screenshot | Recommended |
 | Large Content Viewer on Add Delivery and Several at AX3 and above | Not provable | Required |
 | Bold Text and Increase Contrast on Park, Pause, End and the cards' states | Screenshot | Recommended |
