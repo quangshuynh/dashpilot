@@ -372,13 +372,19 @@ struct InsightsView: View {
     }
 
     @ViewBuilder private func comparisonSection(_ week: InsightsWeek) -> some View {
-        if let comparison = week.comparison(asOf: now, calendar: calendar) {
+        if let comparison = week.comparison(asOf: now, calendar: calendar),
+           comparison.current.hasAnyRecords || comparison.previousHasRecords {
             Section {
                 Text("Selected week compared with \(week.previous.period.rangeStatement(calendar: calendar, locale: locale))")
                     .dashFont(.emphasis)
                 if let note = comparison.inProgressStatement { Text(note).dashFont(.body) }
                 if let note = comparison.previousEmptyStatement { Text(note).dashFont(.body) }
-                FinancialComparisonRows(comparison: comparison)
+                // As in Money: against a week with nothing recorded every row
+                // would read "compared with Not recorded", so the statement
+                // above says it once instead.
+                if comparison.previousHasRecords {
+                    FinancialComparisonRows(comparison: comparison)
+                }
             } header: { Text("Previous week") } footer: {
                 Text("Differences describe entered records. Coverage can change after corrections. Recorded expenses have no known completeness, so no expense percentage is shown.")
             }
