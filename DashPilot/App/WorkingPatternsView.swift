@@ -67,6 +67,7 @@ struct WorkingPatternsView: View {
         .navigationTitle("Work Patterns")
         .onAppear { now = .now }
         .onChange(of: scenePhase) { _, phase in if phase == .active { now = .now } }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = .now }
         .modifier(PeriodLoading(request: PeriodLoadRequest(period: period, includesRouteDetails: true,
                                                            patternsCalendar: calendar),
                                 store: loader, retryRevision: retryRevision))

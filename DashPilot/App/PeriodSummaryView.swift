@@ -160,6 +160,10 @@ struct PeriodSummaryView: View {
             // rename the period they are mid-way through reading.
             if phase == .active { now = .now }
         }
+        // Midnight and a new time zone can both change which period is the
+        // current one while the screen stays open, as they can on Money.
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = .now }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in now = .now }
         // On the list rather than on the section that presents it: the sections
         // are rebuilt whenever the routes are re-measured, and a sheet attached
         // to one that briefly disappears goes with it.
