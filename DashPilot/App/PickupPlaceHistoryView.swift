@@ -135,6 +135,9 @@ struct PickupPlaceHistoryView: View {
             }
             .disabled(mergeDestinationCount == 0)
             .accessibilityLabel("Merge pickup place, \(place.displayName)")
+            // Dimmed with a reason a listener can hear, the sentence the
+            // footer prints.
+            .accessibilityHint(mergeDestinationCount == 0 ? UnavailableControlHint.mergeNeedsSecondPlace : "")
             .accessibilityIdentifier("mergePickupPlaceButton")
         } header: {
             Text("This place")

@@ -108,6 +108,9 @@ struct DeliveryTimeCorrectionEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: save)
                         .disabled(refusal != nil)
+                        // Dimmed with the reason a listener can hear, the
+                        // sentence printed under the times.
+                        .accessibilityHint(refusalSentence.map(UnavailableControlHint.saveRefused) ?? "")
                         .accessibilityLabel("Save the corrected times for \(numbered.title)")
                         .accessibilityIdentifier("deliveryTimeCorrectionSaveButton")
                 }
@@ -145,9 +148,7 @@ struct DeliveryTimeCorrectionEditor: View {
     @ViewBuilder
     private var consequenceSection: some View {
         Section {
-            if let refusal {
-                let sentence = DeliveryLifecycleError.invalidTimeCorrection(refusal).errorDescription
-                    ?? "Those times cannot be recorded for this delivery."
+            if let sentence = refusalSentence {
                 DashValidationMessage(message: sentence, identifier: "deliveryTimeCorrectionRefusal")
             } else {
                 VStack(alignment: .leading, spacing: DashSpacing.sm) {
@@ -293,6 +294,15 @@ struct DeliveryTimeCorrectionEditor: View {
             get: { draft.instant(of: stage) ?? delivery.acceptedAt },
             set: { draft = draft.replacing(stage, with: $0) }
         )
+    }
+
+    /// The refusal in the domain's own words, or `nil` while the times can be
+    /// saved: printed under the times and heard as Save's hint.
+    private var refusalSentence: String? {
+        refusal.map { refusal in
+            DeliveryLifecycleError.invalidTimeCorrection(refusal).errorDescription
+                ?? "Those times cannot be recorded for this delivery."
+        }
     }
 
     /// Why the current draft would be refused, or `nil` if it would be accepted.

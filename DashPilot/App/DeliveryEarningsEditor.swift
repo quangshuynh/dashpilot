@@ -200,14 +200,15 @@ struct DeliveryEarningsEditor: View {
         // A swipe would lose the typed amount with no way back. Cancel stays
         // one tap.
         .interactiveDismissDisabled(drafts.hasChanges(.amount(text)))
-        .confirmationDialog(
-            "Remove Expected Pay from \(numbered.title)?",
-            isPresented: $isConfirmingRemoveExpected,
-            titleVisibility: .visible
-        ) {
+        // The question a running delivery's Remove Expected Pay asks, in an
+        // alert for the same reason: a dialog can become a popover, where iOS
+        // drops its explicit way back. That way back is named for what it
+        // keeps, because beside a delivery `Cancel` could read as cancelling it.
+        .alert(numbered.removeExpectedEarningsQuestion, isPresented: $isConfirmingRemoveExpected) {
             Button("Remove Expected Pay", role: .destructive, action: removeExpected)
                 .accessibilityIdentifier("confirmRemoveDeliveryExpectedEarningsButton")
-            Button("Cancel", role: .cancel) {}
+            Button("Keep Expected Pay", role: .cancel) {}
+                .accessibilityIdentifier("keepDeliveryExpectedEarningsButton")
         } message: {
             Text(removeExpectedStatement)
         }

@@ -42,6 +42,14 @@ struct PickupPlaceEditor: View {
     /// values the list can render without re-querying on every keystroke.
     @State private var recentPlaces: [PickupPlace] = []
 
+    /// Whether the draft has been seeded from the record. Seeded once, so an
+    /// appearance after the first cannot put the recorded name back over what
+    /// the driver has typed.
+    @State private var hasSeeded = false
+
+    /// Whether Remove is waiting for the driver to confirm it.
+    @State private var isConfirmingRemoval = false
+
     @FocusState private var isNameFocused: Bool
 
     private var delivery: Delivery { numbered.delivery }
@@ -73,8 +81,22 @@ struct PickupPlaceEditor: View {
             }
         }
         .onAppear {
+            guard !hasSeeded else { return }
+            hasSeeded = true
             text = recordedPlace?.displayName ?? ""
             recentPlaces = (try? PickupPlaceService(context: modelContext).recentPlaces()) ?? []
+        }
+        // Asked before anything is removed, naming the delivery it is removed
+        // from. An alert rather than a dialog, as the app's other removals
+        // are: a dialog is a popover in some layouts, where iOS drops its
+        // explicit way back.
+        .alert(numbered.removePickupPlaceQuestion, isPresented: $isConfirmingRemoval) {
+            Button("Remove Pickup Place", role: .destructive, action: remove)
+                .accessibilityIdentifier("confirmRemovePickupPlaceButton")
+            Button("Keep Pickup Place", role: .cancel) {}
+                .accessibilityIdentifier("keepPickupPlaceButton")
+        } message: {
+            Text(numbered.removePickupPlaceConsequence)
         }
     }
 
@@ -99,6 +121,8 @@ struct PickupPlaceEditor: View {
                 // The name alone would be read as a heading rather than as a
                 // control that does something when tapped.
                 .accessibilityLabel("Use \(place.displayName) as the pickup place for \(numbered.title)")
+                // Voice Control answers to the printed name.
+                .accessibilityInputLabels([Text(place.displayName)])
                 .accessibilityIdentifier("recentPickupPlaceButton")
             }
         } header: {
@@ -147,11 +171,18 @@ struct PickupPlaceEditor: View {
 
     private var removeSection: some View {
         Section {
-            Button("Remove Pickup Place", role: .destructive, action: remove)
-                .dashFont(.body)
-                .frame(maxWidth: .infinity)
-                .accessibilityLabel("Remove pickup place from \(numbered.title)")
-                .accessibilityIdentifier("removePickupPlaceButton")
+            Button(role: .destructive) {
+                isConfirmingRemoval = true
+            } label: {
+                Text("Remove Pickup Place")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .dashFont(.body)
+            .accessibilityLabel("Remove pickup place from \(numbered.title)")
+            .accessibilityHint("Asks you to confirm first.")
+            .accessibilityInputLabels([Text("Remove Pickup Place")])
+            .accessibilityIdentifier("removePickupPlaceButton")
         } footer: {
             Text(
                 """

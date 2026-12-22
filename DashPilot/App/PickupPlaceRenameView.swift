@@ -36,6 +36,10 @@ struct PickupPlaceRenameView: View {
     @State private var text = ""
     @State private var message: String?
 
+    /// Whether the draft has been seeded. Seeded once, so an appearance after
+    /// the first cannot put the recorded spelling back over what was typed.
+    @State private var hasSeeded = false
+
     @FocusState private var isNameFocused: Bool
 
     var body: some View {
@@ -56,7 +60,11 @@ struct PickupPlaceRenameView: View {
                 }
             }
         }
-        .onAppear { text = place.displayName }
+        .onAppear {
+            guard !hasSeeded else { return }
+            hasSeeded = true
+            text = place.displayName
+        }
     }
 
     private var nameSection: some View {
