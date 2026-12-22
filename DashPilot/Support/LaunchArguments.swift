@@ -328,6 +328,20 @@ nonisolated enum LaunchArgument {
     /// the shipping ones. Debug builds only.
     static let simulatedRoute = "-dashpilot-simulated-route"
 
+    /// Keeps the unsaved entries a throwaway launch left behind, instead of
+    /// clearing them as that launch starts.
+    ///
+    /// A launch over a throwaway store keeps its unsaved entries in a suite of
+    /// its own, never the driver's, and empties that suite at every launch so
+    /// one journey's half-typed amount cannot appear in the next journey's form.
+    /// The one claim that needs it kept is the claim about relaunching: a
+    /// journey types an amount, terminates the app, and launches again with
+    /// this argument to find the amount offered back. The store itself is still
+    /// in memory, so only the entries survive. Not a throwaway store argument
+    /// on its own, and ignored without one. Debug builds only. See
+    /// ``EditorDraftStore``.
+    static let keepTestDrafts = "-dashpilot-keep-test-drafts"
+
     static func isPresent(_ argument: String, in processInfo: ProcessInfo = .processInfo) -> Bool {
         processInfo.arguments.contains(argument)
     }
