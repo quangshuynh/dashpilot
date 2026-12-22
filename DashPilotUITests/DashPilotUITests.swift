@@ -1508,8 +1508,10 @@ final class DashPilotUITests: XCTestCase {
         let end = app.buttons["endShiftButton"]
         XCTAssertTrue(reachShiftControl(end, in: app))
         end.tap()
-        let confirmEnd = app.buttons["confirmEndShiftButton"]
-        let keepShift = app.buttons["keepShiftRunningButton"]
+        // SwiftUI mirrors a dialog button's identifier onto its label, so each
+        // matches twice and is read through its first match (testing.md).
+        let confirmEnd = app.buttons.matching(identifier: "confirmEndShiftButton").firstMatch
+        let keepShift = app.buttons.matching(identifier: "keepShiftRunningButton").firstMatch
         XCTAssertTrue(confirmEnd.appears(), "End Shift asks before it ends anything")
         XCTAssertTrue(keepShift.exists, "The question has its explicit way back")
         XCTAssertEqual(confirmEnd.label, "End Shift")
@@ -2642,7 +2644,7 @@ final class DashPilotUITests: XCTestCase {
             "Ending is refused with a reason that counts them"
         )
         XCTAssertFalse(
-            app.buttons["confirmEndShiftButton"].exists,
+            app.buttons.matching(identifier: "confirmEndShiftButton").firstMatch.exists,
             "An end that would be refused is refused at once, never asked about first"
         )
         tapClosingDialog(app.buttons["OK"])
@@ -2990,7 +2992,7 @@ final class DashPilotUITests: XCTestCase {
                 .firstMatch.appears(),
             "The removal names what it removes"
         )
-        tapClosingDialog(app.buttons["confirmRemovePickupPlaceButton"])
+        tapClosingDialog(app.buttons.matching(identifier: "confirmRemovePickupPlaceButton").firstMatch)
         XCTAssertTrue(waitForLabel(status, toContain: "waiting at the pickup"), "Showed: \(status.label)")
         XCTAssertFalse(status.label.contains(Self.diner), "The place is gone")
         XCTAssertEqual(action.label, "Delivery 1. Mark order picked up", "Exactly where it was in its lifecycle")
@@ -3876,7 +3878,7 @@ final class DashPilotUITests: XCTestCase {
     /// the question and its way back.
     @MainActor
     private func confirmEndShift(in app: XCUIApplication) {
-        let confirm = app.buttons["confirmEndShiftButton"]
+        let confirm = app.buttons.matching(identifier: "confirmEndShiftButton").firstMatch
         XCTAssertTrue(confirm.appears(), "End Shift asks before it ends anything")
         tapClosingDialog(confirm)
     }
