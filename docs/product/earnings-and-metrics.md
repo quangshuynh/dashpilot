@@ -79,6 +79,10 @@ derived later. Should anything ever total these amounts, it must say what it cou
 *"$12.00 recorded across 2 of 3 deliveries"*, rather than presenting a sum as though every delivery
 had answered.
 
+An amount typed into an earnings form and not saved is not an amount either. It is kept as an
+[unsaved entry](unsaved-entries.md) and offered back in that form, and until it is saved the shift
+or delivery still has no recorded amount and every figure and coverage count says so.
+
 ### What is deliberately absent
 
 - **No per-delivery mileage, and no per-delivery cost.** DashPilot does not assign route distance to
@@ -202,7 +206,9 @@ delivered or cancelled, exactly as it was, and no gross amount appears. What hap
 the app *offers* the figure back: a delivery that carries one raises a confirmation when it is
 marked delivered, stating what was expected and starting the amount to record from it. Recording is
 a deliberate tap; dismissing leaves the delivery with no gross earnings and the expectation intact,
-and the completed shift's history offers the same confirmation again later. A cancelled delivery
+and the completed shift's history offers the same confirmation again later. An amount changed in the
+confirmation and not recorded before the app was closed is kept and offered back there, in that
+delivery's earnings form, as an [unsaved entry](unsaved-entries.md). A cancelled delivery
 raises nothing and never gains a gross amount from an expectation.
 
 The same three states hold as for a recorded amount: an expected figure, no expected figure, and an

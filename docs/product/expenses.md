@@ -286,7 +286,13 @@ Expenses appear in the selected Money week; **Money > All Recorded Expenses** op
 date, not a shift or delivery; there is still one ledger and one editor. Settings is available from
 the toolbar on each workspace root.
 
-- **Adding is a draft.** Nothing is written until Save; Cancel writes nothing.
+- **Nothing is written until Save.** Cancel writes nothing, and Save writes once: a second tap
+  while the sheet closes adds no second expense.
+- **What was typed is not lost.** A form holding changes cannot be swiped away, only cancelled, and
+  if the app is closed before Save, the entry is kept on the device and offered back the next time
+  that form opens, with the date it showed. It is not an expense until it is saved, and nothing
+  counts or exports it. See [Unsaved entries](unsaved-entries.md) for when it is discarded
+  instead.
 - **Editing replaces every fact at once**, so a refused edit leaves the record
   exactly as it was.
 - **Deleting asks once for confirmation and removes only that record.** Nothing else in the app changes, and
