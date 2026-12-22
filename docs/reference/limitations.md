@@ -716,9 +716,10 @@ parking` whose pickups stores may still hold.
 
 - **Four forms keep an unsaved entry, the rest do not.** Add Expense, Edit Expense, a completed
   shift's earnings and a delivery's pay keep what was typed across the app being closed. Every other
-  editor keeps typing only while its sheet is open, and ending the app loses it. The tip, vehicle and
-  shift time and vehicle corrections refuse a swipe while they hold a change; the pause, delivery
-  time and pickup place editors still close on a swipe.
+  editor keeps typing only while its sheet is open, and ending the app loses it. The tip, expected
+  pay, vehicle and gas price forms, a pickup place's rename and the shift time and vehicle
+  corrections refuse a swipe while they hold a change; the pause and delivery time editors and the
+  pickup place editor on a running delivery still close on a swipe.
 - **An entry is kept for seven days at most**, and is thrown away rather than applied once the
   record it was typed against has changed or gone. A driver who corrects the same expense from two
   places loses the older unsaved correction.

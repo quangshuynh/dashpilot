@@ -45,10 +45,11 @@ struct DeliveryExpectedEarningsEditor: View {
     @State private var message: String?
     @FocusState private var isAmountFocused: Bool
 
-    /// Whether the draft has been seeded from the record. Seeded once, so an
+    /// The text the draft was seeded with from the record. Seeded once, so an
     /// appearance after the first cannot put the stored amount back over what
-    /// the driver has typed.
-    @State private var hasSeeded = false
+    /// the driver has typed, and compared against to decide whether a swipe
+    /// may close the sheet.
+    @State private var seed = FormSeed<String>()
 
     /// Whether Remove is waiting for the driver to confirm it.
     @State private var isConfirmingRemoval = false
@@ -124,12 +125,13 @@ struct DeliveryExpectedEarningsEditor: View {
                 }
             }
         }
+        // A swipe would lose the typed amount with no way back. Cancel stays
+        // one tap.
+        .interactiveDismissDisabled(seed.hasChanges(text))
         .onAppear {
-            guard !hasSeeded else { return }
-            hasSeeded = true
-            if let expected = delivery.expectedEarnings {
-                text = MoneyInput(locale: locale).text(for: expected)
-            }
+            let recorded = delivery.expectedEarnings.map { MoneyInput(locale: locale).text(for: $0) } ?? ""
+            guard seed.seed(recorded) else { return }
+            text = recorded
             isAmountFocused = true
         }
         // Asked before anything is removed, naming the delivery, in an alert

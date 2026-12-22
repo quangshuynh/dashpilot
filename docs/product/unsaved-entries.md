@@ -24,8 +24,9 @@ There is one entry per form and record: one for a new expense, one for each expe
 one for each shift's earnings and one for each delivery's pay. The delivery confirmation and the
 delivery's own earnings form share an entry, because both record the same amount.
 
-Shorter forms (a tip, a vehicle, the gas price, a shift's times, a shift's vehicle) keep nothing
-after the app is closed, but the rules in the next section protect them too.
+Shorter forms (a tip, a delivery's expected pay, a vehicle, the gas price, a shift's times, a
+shift's vehicle, a pickup place's new spelling) keep nothing after the app is closed, but the rules
+in the next section protect them too.
 
 ## Closing a form that holds changes
 

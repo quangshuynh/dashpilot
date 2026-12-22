@@ -36,9 +36,11 @@ struct PickupPlaceRenameView: View {
     @State private var text = ""
     @State private var message: String?
 
-    /// Whether the draft has been seeded. Seeded once, so an appearance after
-    /// the first cannot put the recorded spelling back over what was typed.
-    @State private var hasSeeded = false
+    /// The spelling the draft was seeded with. Seeded once, so an appearance
+    /// after the first cannot put the recorded spelling back over what was
+    /// typed, and compared against to decide whether a swipe may close the
+    /// sheet.
+    @State private var seed = FormSeed<String>()
 
     @FocusState private var isNameFocused: Bool
 
@@ -60,9 +62,11 @@ struct PickupPlaceRenameView: View {
                 }
             }
         }
+        // A swipe would lose the typed spelling with no way back. Cancel stays
+        // one tap.
+        .interactiveDismissDisabled(seed.hasChanges(text))
         .onAppear {
-            guard !hasSeeded else { return }
-            hasSeeded = true
+            guard seed.seed(place.displayName) else { return }
             text = place.displayName
         }
     }
