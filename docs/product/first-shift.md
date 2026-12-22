@@ -42,6 +42,8 @@ yet` and what each will show once one does, instead of a grid of unavailable fig
 shift, amount or route is ever shown, and nothing estimates what a shift will pay. Once any shift
 has been completed, an empty period says that it holds no records.
 
+![Home before the first shift ends: No completed shifts yet, and what this week's figures will show once one does](../images/screenshots/home-first-run.png){ width="260" }
+
 Missing earnings are not zero. Recorded mileage may be partial. Fuel estimates are separate from
 recorded expenses. Read [earnings and coverage](earnings-and-metrics.md) before interpreting a rate
 or net subtotal.
