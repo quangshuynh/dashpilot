@@ -107,6 +107,7 @@ nav:
       - Deliveries: product/delivery-lifecycle.md
       - Money and expenses: product/expenses.md
       - Insights: product/insights.md
+      - Work patterns: product/work-patterns.md
       - History and reports: product/period-summaries.md
       - Settings: product/settings.md
       - Voice and system actions: product/voice-actions.md

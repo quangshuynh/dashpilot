@@ -28,11 +28,14 @@ important:
    gross per recorded mile, the amount recorded on deliveries and the additional tips inside it.
    These need deliveries and routes, so a second read fills them while the summary is already
    visible. Delivery amounts and tips are independent of shift gross and are never added to it.
+   **Work Patterns** at the end of the section groups the same period's shifts by weekday and start
+   time and shows delivery durations; see [Work patterns](work-patterns.md).
 3. **By day.** A chart of recorded gross beside recorded expenses for each day so far, then every
    day that holds a completed shift or an expense, newest first. Expense-only days are listed.
    Ranges longer than 31 days are divided into Monday-Sunday weeks, and ranges longer than 186
-   days into months, each clipped to the selected range. Each row opens that day's (or week's)
-   full report. The slices are built by the same calculator from the same records as the summary,
+   days into months, each clipped to the selected range. Weekly bars always run Monday to Sunday,
+   whatever the device's first weekday, and the axis labels each slice once. Each row opens that
+   day's (or week's) full report. The slices are built by the same calculator from the same records as the summary,
    so they always add back up to it.
 4. **Expenses.** Recorded expenses by category, in category order with a proportional bar; tapping
    a category filters the list, and tapping it again shows every category; the breakdown stays in
