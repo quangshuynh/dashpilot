@@ -136,15 +136,18 @@ struct MoneyWorkspace: View {
             PeriodLoadRequest(period: $0, includesRouteDetails: true, patternsCalendar: calendar)
         }, store: detailLoader, retryRevision: detailRetryRevision))
         .sheet(isPresented: $isChoosingRange) {
-            CustomRangeSheet(start: selection.customRange?.start ?? currentWeekStart,
-                             end: selection.customRange?.lastInstant ?? now,
+            CustomRangeSheet(start: selection.customRange(calendar: calendar)?.start ?? currentWeekStart,
+                             end: selection.customRange(calendar: calendar)?.lastInstant ?? now,
                              latestSelectableDay: now) { start, end in
-                selection.selectCustom(from: start, through: end, calendar: calendar)
+                selection.selectCustom(from: start, through: end, asOf: now, calendar: calendar)
             }
         }
         .onAppear { now = .now }
         .onChange(of: scenePhase) { _, phase in if phase == .active { now = .now } }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = .now }
+        // A new zone can change which day it is; the selection keeps its own
+        // dates, but This Week and This Month follow the clock.
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in now = .now }
     }
 
     private var currentWeekStart: Date {
@@ -181,7 +184,7 @@ struct MoneyWorkspace: View {
     /// Custom Range shows the dates already applied, or asks for some. Cancel
     /// leaves whatever was selected before.
     private func choose(_ option: MoneyPeriodSelection.Preset) {
-        if option == .customRange, selection.customRange == nil {
+        if option == .customRange, !selection.hasCustomRange {
             isChoosingRange = true
         } else {
             selection.select(option, asOf: now, calendar: calendar)

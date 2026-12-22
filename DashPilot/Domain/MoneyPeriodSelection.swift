@@ -17,7 +17,14 @@ import Foundation
 /// step one Monday-Sunday week and exist only while a week is selected: a month
 /// or a chosen range has no step that would be unambiguous. Next stops at the
 /// week in progress. A custom range keeps its dates until the driver changes
-/// them, including while another preset is shown.
+/// them, including while another preset is shown, and cannot end after today.
+///
+/// ## Days, not instants
+///
+/// A browsed week and a custom range are kept as ``CalendarDay`` values and
+/// rebuilt in the calendar the screen has now. After a time zone change the
+/// driver still sees the dates they chose, rather than a week moved by the
+/// zone's offset or a range whose first and last days were cut short.
 nonisolated struct MoneyPeriodSelection: Equatable, Sendable {
     enum Preset: String, CaseIterable, Identifiable, Sendable {
         case thisWeek, lastWeek, thisMonth, customRange
@@ -35,25 +42,39 @@ nonisolated struct MoneyPeriodSelection: Equatable, Sendable {
     }
 
     private enum Mode: Equatable, Sendable {
-        /// The start of a browsed week, or `nil` to follow the current week.
-        case week(Date?)
+        /// The first day of a browsed week, or `nil` to follow the current week.
+        case week(CalendarDay?)
         case thisMonth
         case custom
     }
 
     private var mode: Mode = .week(nil)
 
-    /// The most recently applied custom range, kept while other presets show.
-    private(set) var customRange: ReportingPeriod?
+    /// The days of the most recently applied custom range, kept while other
+    /// presets show.
+    private var customDays: ClosedRange<CalendarDay>?
 
     init() {}
+
+    /// Whether a custom range has been applied, so choosing Custom Range can
+    /// show it rather than ask for dates.
+    var hasCustomRange: Bool { customDays != nil }
+
+    /// The most recently applied custom range, rebuilt in `calendar`.
+    func customRange(calendar: Calendar) -> ReportingPeriod? {
+        guard let customDays,
+              let first = customDays.lowerBound.midday(in: calendar),
+              let last = customDays.upperBound.midday(in: calendar) else { return nil }
+        return ReportingPeriod(from: first, through: last, calendar: calendar)
+    }
 
     /// The period every figure on the screen describes.
     func period(asOf now: Date, calendar: Calendar) -> ReportingPeriod? {
         switch mode {
-        case .week(let start): ReportingPeriod(unit: .week, containing: start ?? now, calendar: calendar)
+        case .week(nil): ReportingPeriod(unit: .week, containing: now, calendar: calendar)
+        case .week(let day?): day.midday(in: calendar).flatMap { ReportingPeriod(unit: .week, containing: $0, calendar: calendar) }
         case .thisMonth: ReportingPeriod(unit: .month, containing: now, calendar: calendar)
-        case .custom: customRange
+        case .custom: customRange(calendar: calendar)
         }
     }
 
@@ -84,22 +105,26 @@ nonisolated struct MoneyPeriodSelection: Equatable, Sendable {
         case .lastWeek:
             guard let current = ReportingPeriod(unit: .week, containing: now, calendar: calendar),
                   let previous = current.previous(using: calendar) else { return }
-            mode = .week(previous.start)
+            mode = .week(CalendarDay(previous.start, calendar: calendar))
         case .thisMonth:
             mode = .thisMonth
         case .customRange:
             // Shows the range already applied. Without one, the dates are
-            // chosen through ``selectCustom(from:through:calendar:)``.
-            if customRange != nil { mode = .custom }
+            // chosen through ``selectCustom(from:through:asOf:calendar:)``.
+            if customDays != nil { mode = .custom }
         }
     }
 
-    /// Applies two inclusive calendar dates. A reversed range is refused and
-    /// leaves the selection exactly as it was.
+    /// Applies two inclusive calendar dates. A reversed range, or one whose
+    /// last day is after today, is refused and leaves the selection exactly
+    /// as it was: there is nothing recorded in the future to report on, and a
+    /// range reaching into it would read as complete when it cannot be.
     @discardableResult
-    mutating func selectCustom(from startDate: Date, through endDate: Date, calendar: Calendar) -> Bool {
-        guard let range = ReportingPeriod(from: startDate, through: endDate, calendar: calendar) else { return false }
-        customRange = range
+    mutating func selectCustom(from startDate: Date, through endDate: Date, asOf now: Date, calendar: Calendar) -> Bool {
+        guard let range = ReportingPeriod(from: startDate, through: endDate, calendar: calendar),
+              let today = ReportingPeriod(unit: .day, containing: now, calendar: calendar),
+              range.end <= today.end else { return false }
+        customDays = CalendarDay(range.start, calendar: calendar)...CalendarDay(range.lastInstant, calendar: calendar)
         mode = .custom
         return true
     }
@@ -117,7 +142,7 @@ nonisolated struct MoneyPeriodSelection: Equatable, Sendable {
     mutating func selectPrevious(asOf now: Date, calendar: Calendar) {
         guard canSelectPrevious(asOf: now, calendar: calendar),
               let previous = period(asOf: now, calendar: calendar)?.previous(using: calendar) else { return }
-        mode = .week(previous.start)
+        mode = .week(CalendarDay(previous.start, calendar: calendar))
     }
 
     /// Reaching the week in progress follows the calendar again, so it stays
@@ -125,7 +150,7 @@ nonisolated struct MoneyPeriodSelection: Equatable, Sendable {
     mutating func selectNext(asOf now: Date, calendar: Calendar) {
         guard canSelectNext(asOf: now, calendar: calendar),
               let next = period(asOf: now, calendar: calendar)?.next(using: calendar) else { return }
-        mode = .week(next.contains(now) ? nil : next.start)
+        mode = .week(next.contains(now) ? nil : CalendarDay(next.start, calendar: calendar))
     }
 
     /// The week Insights opens on: the selected week, or the week holding the

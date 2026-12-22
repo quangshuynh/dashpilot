@@ -209,7 +209,7 @@ struct MoneyWorkspaceTests {
         #expect(month.subtotal(in: .fuel) == Money(amount: 7))
         #expect(month.rows(in: .fuel).count == 1)
         #expect(month.metrics.netAfterRecordedExpenses.amount == Money(amount: 38), "Net uses the recorded subset, with its coverage")
-        let applied1 = selection.selectCustom(from: day(10, 31), through: day(11, 1), calendar: calendar)
+        let applied1 = selection.selectCustom(from: day(10, 31), through: day(11, 1), asOf: day(11, 3), calendar: calendar)
         #expect(applied1)
         let rangePeriod = try #require(selection.period(asOf: day(11, 3), calendar: calendar))
         let range = try await load(rangePeriod)
