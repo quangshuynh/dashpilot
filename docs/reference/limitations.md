@@ -712,6 +712,36 @@ parking` whose pickups stores may still hold.
 - **No import.** An exported file cannot be read back in. There is no restore, no merge and no way to
   move history onto another device through the app.
 
+## Unsaved entries
+
+- **Four forms keep an unsaved entry, the rest do not.** Add Expense, Edit Expense, a completed
+  shift's earnings and a delivery's pay keep what was typed across the app being closed. Every other
+  editor keeps typing only while its sheet is open, and ending the app loses it. The tip, vehicle and
+  shift time and vehicle corrections refuse a swipe while they hold a change; the pause, delivery
+  time and pickup place editors still close on a swipe.
+- **An entry is kept for seven days at most**, and is thrown away rather than applied once the
+  record it was typed against has changed or gone. A driver who corrects the same expense from two
+  places loses the older unsaved correction.
+- **Entries are in the device's backups.** They sit in the app's preferences, which iCloud and
+  computer backups include, so a typed amount or note can be restored with a backup before the
+  launch sweep decides whether it may be offered.
+- **Checked on the simulator only.** iOS ending the app for memory, a lock with a form and keyboard
+  open, and a restored backup have not been tried on a physical iPhone. See
+  [Unsaved entries](../product/unsaved-entries.md).
+
+## Lifecycle accessibility
+
+- **Speech is not provable in a test.** Labels, frames, enabled states, confirmations and the
+  double-tap guard are asserted automatically. What VoiceOver speaks, whether an announcement is
+  heard in full, the headings rotor, Voice Control commands and the Large Content Viewer still need
+  a person with a physical device; the checklist is in [Accessibility](../development/accessibility.md).
+- **A double tap acts once, so a deliberate second press inside a second is ignored.** Start Shift,
+  Start Delivery and the delivery steps ignore another press of the same kind for one second, on
+  every card, because the first press redraws the control under the finger. A driver who records
+  two steps at the same stop that quickly presses the second again.
+- **End Shift now asks.** An end that would be accepted takes one more tap than before; one that
+  would be refused is still refused at once.
+
 ## Appearance
 
 - **The Live Activity and the app share the system typeface**, but not every token: the card has its

@@ -46,6 +46,26 @@ moved across a week boundary, an overlapping correction refused, an amount recor
 completion corrected to a cancellation, a deleted shift, an expense moved across months and a shift
 across midnight counted once.
 
+`EditorDraftTests` covers unsaved entries: a draft's round trip through a reopened store, an empty
+amount staying empty, a restored new expense keeping its date, the seven-day expiry at its boundary,
+a changed or deleted record discarding a draft, the launch sweep, a damaged entry, forgetting on
+Save, Cancel and Discard Changes, and the throwaway suite with and without the keep argument. It also
+builds the same period figures and JSON and CSV export with and without drafts present and requires
+identical results. `ShiftLifecycleReliabilityTests` holds the existing rules against the ways the app
+is re-entered: a second start, a fresh read of the store, a reopened store and a resume after the end
+never make a second running shift, and a Save tapped twice records one expense, tip or vehicle.
+`ShiftControlWordingTests` and `DeliveryControlWordingTests` pin what each lifecycle control prints,
+what VoiceOver hears, the names Voice Control answers to, the questions asked before an end or a
+removal, and that no announcement carries an amount, place or time. `RepeatedTapGuardTests` covers
+the one-second window that lets a double tap act once.
+
+The expense journey also types an amount, terminates the app, relaunches it with
+`-dashpilot-keep-test-drafts` and finds the amount offered back. The lifecycle journeys double-tap
+Start Shift, Start Delivery and a step and check one event is recorded, answer End Shift's question
+both ways, read the controls' spoken names and check their 44-point targets. A journey that presses
+the same kind of control again on purpose waits out the one-second window first, as a driver
+reaching the next stop always has.
+
 Set `TEST_RUNNER_DASHPILOT_MONEY_PROFILE=1` to run `MoneyWorkspaceMeasurementTests` serially. It writes
 `dashpilot-money-profile.md` in the simulator temporary directory, measuring empty and large-history
 loads, warm reuse, week switching, category filtering and add/edit/delete plus refresh. The synthetic
@@ -333,6 +353,7 @@ Debug builds accept the arguments below, all used only by UI tests and screensho
 | `-dashpilot-seeded-missed-lifecycle` | Opens an in-memory store holding a running shift whose deliveries have recorded nothing for over half an hour in different states, so each progress reminder names its own delivery and a picked-up one is left alone |
 | `-dashpilot-seeded-parked-history` | Opens an in-memory store holding one completed shift with 4.5 synthetic miles over two route sessions and 25 minutes parked between them, so the consequences of parking can be read |
 | `-dashpilot-seeded-work-patterns` | Opens an in-memory store holding five weeks of synthetic work on six weekdays and in every part of the day, with delivered deliveries of varied lengths, cancellations and a few shifts with no amount, for Work Patterns. Nothing runs today, so Last Week and the weeks before it are complete |
+| `-dashpilot-keep-test-drafts` | Keeps the unsaved entries a throwaway launch left behind instead of emptying their separate suite as the launch starts, so a journey can terminate the app and find an entry offered back. Ignored without a throwaway store argument |
 | `-dashpilot-onboarding-fresh` | Forgets that the welcome was finished and lets it show over a throwaway store. Every other throwaway-store launch never shows it |
 | `-dashpilot-onboarding-observe` | Lets the welcome show over a throwaway store **without** forgetting it was finished, which is how a relaunch proves completion persists |
 | `-dashpilot-onboarding-completed` | Treats the welcome as finished, for a journey over the real store whose subject is the store opening |
