@@ -17,6 +17,13 @@ See [Release readiness](release-readiness.md).
 - Insights week navigation stays usable across ranges, refreshes and empty weeks, and its chart
   labels no longer overlap.
 - A refreshed welcome introduces the workspaces and optional future-shift hourly targets.
+- Work Patterns, opened from Money, groups the selected period's completed shifts by weekday and
+  start time and shows how long delivered deliveries took, with the evidence behind every figure.
+- Money's period controls keep a browsed week or custom range on its dates across midnight and time
+  zone changes, refuse a custom end after today, and keep figures on screen while they refresh.
+  Weekly chart bars always run Monday to Sunday.
+- A driver with no completed shift yet sees what will appear on Home, Money, Insights and Period
+  Summaries instead of empty figures.
 - Updated documentation and synthetic simulator screenshots describe the current application.
 - The app declares its app-local onboarding preference use in a privacy manifest.
 

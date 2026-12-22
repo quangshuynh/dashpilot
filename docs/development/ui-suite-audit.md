@@ -190,10 +190,10 @@ section names one that no longer exists.
 | Risk | Journey | Below the UI |
 | --- | --- | --- |
 | Home states exact weekly earnings and paired hourly coverage at AX5, with Money reachable | `testHomeFinancialCoverageAtLargestTextSize` | `PeriodDataLoaderTests`, `PeriodMetricsTests`, `HourlyTargetTests` |
-| Money gross coverage, qualified net, working-hour rate, delivery and route section with tips, a day report opened from the daily list, category filtering, three Previous Week steps and back to the current week, Last Week, This Month and Custom Range presets at AX5; one-tap Work access | `testMoneyFinancialWorkspaceAtLargestTextSize` | `MoneyWorkspaceTests`, `MoneyActivityTests`, `MoneyPeriodSelectionTests`, `MondayReportingTests` |
-| The real store opens rather than the failure screen | `testLaunchesIntoShiftScreen` | `PersistenceTests`, every migration suite |
+| Money gross coverage, qualified net, working-hour rate, delivery and route section with tips, a day report opened from the daily list, category filtering, three Previous Week steps and back to the current week with the same gross, Last Week, Earlier Week, This Month and Custom Range presets at AX5, the period controls' spoken names and values and 44-point arrows; one-tap Work access | `testMoneyFinancialWorkspaceAtLargestTextSize` | `MoneyWorkspaceTests`, `MoneyActivityTests`, `MoneyPeriodSelectionTests`, `MondayReportingTests`, `PeriodDataLoaderTests` |
+| The real store opens rather than the failure screen, and a driver with no completed shift reads the first-run notices on Home and Money instead of empty figures | `testLaunchesIntoShiftScreen` | `PersistenceTests`, every migration suite, `FirstRunGuidanceTests` |
 | A new driver is welcomed once, and finishing it persists across a relaunch | `testFirstLaunchShowsTheWelcomeOnceAndFinishingItPersists` | `OnboardingPolicyTests` |
-| The welcome reopens from Settings and is usable at the largest text size | `testTheWelcomeReopensFromSettingsAtTheLargestTextSize` | `OnboardingPolicyTests` |
+| The welcome reopens from Settings and is usable at the largest text size, and Home's first-run notice is reachable and readable at that size | `testTheWelcomeReopensFromSettingsAtTheLargestTextSize` | `OnboardingPolicyTests`, `FirstRunGuidanceTests` |
 | Running work survives leaving and relaunching the app | `testRecoveredStackedDeliveriesStayDistinctAndSurviveLeavingTheApp`, `testMonthsHoldTheirDaysStepBackAndSurviveLeavingTheApp` | `DeliveryPersistenceTests`, `ShiftServiceTests` (relaunch recovery), `RealWorldRecoveryTests` |
 
 ### The shift: start, Park, Pause, end

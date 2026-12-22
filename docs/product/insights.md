@@ -57,7 +57,13 @@ The selected week is compared only with its immediately preceding equivalent wee
 for missing figures, zero baselines, incomplete coverage, and a week still in progress. Expense
 completeness is unknowable, so expense percentages are always refused. Supported differences use
 neutral wording. Current-week history is labelled partial-to-date, with no change headline against
-the completed previous week. These are records, not predictions, rankings or advice.
+the completed previous week. When the previous week holds nothing, one sentence says so instead of
+a row per figure reading `compared with Not recorded`, and when neither week holds anything the
+section is left out. These are records, not predictions, rankings or advice.
+
+Before any shift has been completed, the empty range says `No completed shifts yet` and that
+Insights fills in as shifts are completed and expenses added. Once a shift exists, a range with no
+records says so and points to earlier weeks or to Money.
 
 Open Selected Week Report reaches the existing report, its saved hourly-target summary and export.
 Insights adds no target persistence or target visualization. Corrections to authoritative earnings,
@@ -82,7 +88,9 @@ was entered. The same instant can fall on Sunday in one timezone and Monday in a
 the reporting timezone can therefore change which week contains a shift's start or an expense's
 date. Records themselves are not rewritten, and an overnight shift is never split.
 
-The current range refreshes when the calendar day changes or the app becomes active. A chosen week
+The current range refreshes when the calendar day changes, the device changes time zone or the app
+becomes active. A browsed week is kept by the instant in its middle, so a time zone change keeps the
+same dates selected rather than sliding to the week before. A chosen week
 stays selected while it remains in the range; a historical range stays selected; **Latest Weeks** returns to the current week. Current-week
 comparisons explain that the week is in progress. The domain tests cover the exact Monday boundary,
 DST, differing timezone membership, missing and partial weeks, and large Decimal amounts.

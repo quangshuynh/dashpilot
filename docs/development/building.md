@@ -14,8 +14,8 @@ bootstrap script. Cloning it and opening it is the whole setup.
 | Targets | `DashPilot`, plus the `DashPilotWidgets` extension it embeds |
 
 The deployment target is iOS 26.5. Check `xcodebuild -showsdks` and select a compatible installed
-simulator. The Interval 4B verification host uses Xcode 27.1; that is a tested host, not a new
-minimum deployment target.
+simulator. The most recent verification host used Xcode 27.2 (27B52) with iOS 26.5 simulators;
+that is a tested host, not a new minimum deployment target.
 
 ## Schemes
 

@@ -19,9 +19,32 @@ The existing expense UI journey covers category emptiness, clearing a filter, au
 delete cancellation/confirmation. One additional AX5 Money journey covers weekly gross and net coverage,
 the working-hour rate, the delivery and route section and its tips row, opening a day's report from
 the daily list and returning, category subtotals, large amounts and a long synthetic note,
-previous-week navigation and returning to Work. The default-size visual pass also captures the
-activity chart. The essential suite is 40 journeys,
+previous-week navigation and returning to Work. It also reads the period controls as VoiceOver
+does (the menu's name and value, the week arrows' names and 44-point targets, Change Dates) and
+checks that returning to This Week shows the same gross it started with. The default-size visual
+pass also captures the activity chart. The launch journey and the largest-text welcome journey read
+the first-run notices on Home and Money over an empty store. The essential suite is 40 journeys,
 at its unchanged ceiling of 40; the traceability table names every journey.
+
+`MoneyPeriodSelectionTests` pins period navigation at its edges: the instant before and at each
+Monday midnight, Last Week chosen on a Sunday and read on Monday, a browsed week and a custom range
+keeping their dates when the time zone moves to Los Angeles, Tokyo, Kiritimati or Pago Pago, a custom
+end after today refused, the ISO year end, the 2028 leap week and a February 27 to March 1 range,
+and an Auckland DST week of 169 hours. `InsightsNavigationTests` holds the same time zone cases for
+Insights' browsed week, and `PeriodDataLoaderTests` checks that a refresh of the same period keeps
+the figures on screen while one for another period, or a failed one, never does.
+
+`WorkingPatternsTests` covers grouping by weekday and part of the day (start-day attribution across
+midnight and DST, Monday-first order whatever the device's first weekday), the paired gross per
+working hour, missing amounts kept apart from recorded zero, the evidence rule for naming a highest
+rate (two contributing shifts in each of two groups, no ties) and the delivery duration median,
+range and bins with cancelled and unfinished deliveries left out. `FirstRunGuidanceTests` checks
+every screen's first-run notice says what will appear and contains no prediction, sample wording or
+em dash. `RecordIntegrityTests` corrects, cancels and deletes records in a real in-memory store and
+then reads the period figures, Work Patterns, the activity chart and the export together: a start
+moved across a week boundary, an overlapping correction refused, an amount recorded later, a
+completion corrected to a cancellation, a deleted shift, an expense moved across months and a shift
+across midnight counted once.
 
 Set `TEST_RUNNER_DASHPILOT_MONEY_PROFILE=1` to run `MoneyWorkspaceMeasurementTests` serially. It writes
 `dashpilot-money-profile.md` in the simulator temporary directory, measuring empty and large-history
@@ -287,7 +310,7 @@ a period locale and a comma locale side by side.
 
 ## Launch arguments
 
-Debug builds accept twenty-two arguments, all used only by UI tests and screenshots:
+Debug builds accept the arguments below, all used only by UI tests and screenshots. Release builds ignore every one:
 
 | Argument | Effect |
 | --- | --- |
@@ -306,6 +329,10 @@ Debug builds accept twenty-two arguments, all used only by UI tests and screensh
 | `-dashpilot-seeded-late-delivery-history` | The same shift whose one delivery recorded its completion two hours after the order was handed over, which is the real recovery case: the shift end correction refuses and names it, and the same correction is accepted once the delivery is corrected |
 | `-dashpilot-seeded-shift-time-history` | One finished 9:15 AM to 2:15 PM shift on the current week's Tuesday with one delivery accepted at 9:40 AM and two short route sessions, for the shift-time editor's preview and screenshots. No journey launches it; the lifecycle journey corrects a shift it recorded itself, which is valid on any weekday |
 | `-dashpilot-seeded-finished-delivery` | Opens an in-memory store holding one finished shift in the current week with one delivered delivery that records no amount, tip, place or route: the state the earnings and tip journeys used to reach by driving a whole shift through the interface first |
+| `-dashpilot-seeded-insights` | Opens an in-memory store holding eight synthetic weeks, including missing and recorded-zero amounts, plus active work, for Insights |
+| `-dashpilot-seeded-missed-lifecycle` | Opens an in-memory store holding a running shift whose deliveries have recorded nothing for over half an hour in different states, so each progress reminder names its own delivery and a picked-up one is left alone |
+| `-dashpilot-seeded-parked-history` | Opens an in-memory store holding one completed shift with 4.5 synthetic miles over two route sessions and 25 minutes parked between them, so the consequences of parking can be read |
+| `-dashpilot-seeded-work-patterns` | Opens an in-memory store holding five weeks of synthetic work on six weekdays and in every part of the day, with delivered deliveries of varied lengths, cancellations and a few shifts with no amount, for Work Patterns. Nothing runs today, so Last Week and the weeks before it are complete |
 | `-dashpilot-onboarding-fresh` | Forgets that the welcome was finished and lets it show over a throwaway store. Every other throwaway-store launch never shows it |
 | `-dashpilot-onboarding-observe` | Lets the welcome show over a throwaway store **without** forgetting it was finished, which is how a relaunch proves completion persists |
 | `-dashpilot-onboarding-completed` | Treats the welcome as finished, for a journey over the real store whose subject is the store opening |

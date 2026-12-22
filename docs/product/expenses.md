@@ -47,6 +47,12 @@ important:
    expenses beside the preceding equivalent period (the week, month or equal-length range before).
    No percentage is shown while the selected period is in progress.
 
+Before any shift has been completed or any expense added, Money says that no completed shift exists
+yet and what will appear here once one does, instead of a grid of unavailable figures. A period
+with expenses but no completed shift says `No completed shifts in this week` (or month, or range)
+under recorded gross rather than `0 of 0`. Saving a record or returning to the app refreshes the
+figures in place: the ones on screen stay until the new ones arrive, so nothing flashes empty.
+
 Missing amounts are never drawn as zero: a day with no recorded amount leaves a gap, a recorded
 `$0.00` is marked with a dot and a day whose shifts only partly recorded earnings is marked with a
 triangle. At accessibility text sizes the chart gives way to the list, which states every amount.

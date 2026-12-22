@@ -37,6 +37,11 @@ those figures only after it ends. Work contains History and Older Weeks. Money l
 week, enter expenses, explore [Insights](insights.md) and open reports. Settings is available from
 each workspace toolbar.
 
+Until your first shift ends, Home, History, Money, Insights and reports say `No completed shifts
+yet` and what each will show once one does, instead of a grid of unavailable figures. No sample
+shift, amount or route is ever shown, and nothing estimates what a shift will pay. Once any shift
+has been completed, an empty period says that it holds no records.
+
 Missing earnings are not zero. Recorded mileage may be partial. Fuel estimates are separate from
 recorded expenses. Read [earnings and coverage](earnings-and-metrics.md) before interpreting a rate
 or net subtotal.
