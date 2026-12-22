@@ -50,7 +50,10 @@ rules. The wording lives in the domain (`ShiftControl`, `ShiftEndConfirmation`, 
 - **Said once it is recorded.** VoiceOver hears a short, high-priority announcement after a change
   the driver asked for has been written: a shift started, paused, resumed or ended, the vehicle
   parked or driving again, a delivery started, a step recorded (with where its Undo is), a delivery
-  cancelled, and a stack edited. Nothing is announced for a refusal, which its alert says instead.
+  cancelled, and a stack edited. A refusal shown in an alert is not announced as well, because the
+  alert is read out. Two are shown on the screen instead, where focus may not be, and are
+  announced: Edit Stack's refusal below its list, and the line saying driving could not be resumed
+  after a step.
   No announcement carries an amount, a pickup place, an address or a time.
 - **Stacked cards are told apart.** With more than one delivery in progress each card's spoken
   status says its position after its name: `Delivery 3, 2 of 2 in progress, heading to the
