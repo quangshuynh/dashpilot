@@ -141,11 +141,16 @@ struct TransientUndoBar: View {
             Spacer(minLength: 0)
 
             if let offer = undo.offer {
-                Button("Undo", action: perform)
-                    .buttonStyle(.bordered)
-                    .frame(minHeight: 44)
-                    .accessibilityLabel(Self.spokenLabel(offer))
-                    .accessibilityIdentifier(Self.identifier(offer))
+                Button(action: perform) {
+                    // The 44-point height is the label's, inside the bordered
+                    // shape, so the whole drawn button takes the tap.
+                    Text("Undo")
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel(Self.spokenLabel(offer))
+                .accessibilityInputLabels([Text("Undo")])
+                .accessibilityIdentifier(Self.identifier(offer))
             }
         }
         .padding(DashSpacing.lg)

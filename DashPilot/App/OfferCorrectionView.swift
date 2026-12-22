@@ -114,6 +114,9 @@ struct OfferCorrectionView: View {
                     deliveryRow(numbered)
                 }
                 .accessibilityLabel("Move \(numbered.title) out of \(offer.title)")
+                // Voice Control answers to the delivery's printed name, which
+                // the spoken name above puts after the verb.
+                .accessibilityInputLabels([Text(numbered.title), Text("Move \(numbered.title)")])
                 .accessibilityIdentifier("offerCorrectionDeliveryButton")
             }
 
@@ -149,6 +152,7 @@ struct OfferCorrectionView: View {
                     pending = PendingCorrection(operation: .separate(offer.id), plan: .separate(offer))
                 }
                 .accessibilityLabel("Separate \(offer.title) into one offer per delivery")
+                .accessibilityInputLabels([Text("Separate Into Single Deliveries"), Text("Separate")])
                 .accessibilityIdentifier("offerCorrectionSeparateButton")
             }
 
@@ -157,6 +161,7 @@ struct OfferCorrectionView: View {
                     Text("Combine With Another Offer")
                 }
                 .accessibilityLabel("Combine \(offer.title) into another offer")
+                .accessibilityInputLabels([Text("Combine With Another Offer"), Text("Combine")])
                 .accessibilityIdentifier("offerCorrectionMergeButton")
             }
         } header: {
@@ -295,6 +300,7 @@ struct OfferCorrectionView: View {
                             )
                         }
                         .accessibilityLabel("Move \(numbered.title) to \(destination.title)")
+                        .accessibilityInputLabels([Text(destination.title)])
                         .accessibilityIdentifier("offerCorrectionDestinationButton")
                     }
                 } header: {
@@ -319,6 +325,7 @@ struct OfferCorrectionView: View {
                         )
                     }
                     .accessibilityLabel("Put \(numbered.title) in a new offer of its own")
+                    .accessibilityInputLabels([Text("New Offer of Its Own"), Text("New Offer")])
                     .accessibilityIdentifier("offerCorrectionSplitButton")
                 } header: {
                     Text("Accepted on its own")
@@ -353,6 +360,7 @@ struct OfferCorrectionView: View {
                         )
                     }
                     .accessibilityLabel("Combine \(offer.title) into \(destination.title)")
+                    .accessibilityInputLabels([Text(destination.title)])
                     .accessibilityIdentifier("offerCorrectionDestinationButton")
                 }
             } header: {

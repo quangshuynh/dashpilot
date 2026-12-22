@@ -97,6 +97,15 @@ struct DeliveryControlPanel: View {
     /// stale again in its new state can be mentioned again.
     @State private var dismissedSuggestions: Set<DismissedSuggestion> = []
 
+    /// Ignores the second press of a double tap on a step.
+    ///
+    /// The step button is redrawn with the next step as soon as the first
+    /// press is recorded, and Delivered removes its card and moves the next
+    /// card's step into its place, so a second press would record a step the
+    /// driver has not reached, possibly on another delivery. One key covers
+    /// every card and every reminder; see ``RepeatedTapKey/deliveryStep``.
+    @State private var tapGuard = RepeatedTapGuard()
+
     private var activeDeliveries: [NumberedDelivery] {
         let running = Set(unfinishedDeliveries.lazy.filter { $0.shift?.id == shift.id }.map(\.id))
         return shift.numberedDeliveries.filter { running.contains($0.id) }
@@ -127,13 +136,16 @@ struct DeliveryControlPanel: View {
     }
 
     var body: some View {
+        let groups = activeGroups
+        let positions = Self.positions(in: groups)
+
         VStack(alignment: .leading, spacing: DashSpacing.xl) {
             suggestions
             status
 
             // Each card below a rule of its own, so stacked orders read as
             // separate stops rather than as one long card.
-            ForEach(activeGroups) { group in
+            ForEach(groups) { group in
                 VStack(alignment: .leading, spacing: DashSpacing.xl) {
                     Divider()
 
@@ -148,7 +160,9 @@ struct DeliveryControlPanel: View {
                         ActiveDeliveryCard(
                             numbered: numbered,
                             offer: group.isGrouped ? group.offer : nil,
-                            advance: { perform(.advance(numbered)) },
+                            position: positions[numbered.id] ?? 1,
+                            inProgressCount: positions.count,
+                            advance: { advance(numbered) },
                             cancel: { pendingCancellation = numbered }
                         )
                     }
@@ -262,18 +276,8 @@ struct DeliveryControlPanel: View {
     @ViewBuilder
     private var stackControl: some View {
         if activeDeliveries.count > 1 {
-            Button {
-                review(.stack)
-            } label: {
-                Label("Edit Stack", systemImage: "link")
-                    .labelStyle(DashCompactLabelStyle())
-                    .dashFont(.body)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Edit stack: mark which deliveries in progress share a pickup or drop-off")
-            .accessibilityIdentifier("editStackButton")
+            reviewButton(.editStack, systemImage: "link") { review(.stack) }
+                .accessibilityIdentifier("editStackButton")
         }
     }
 
@@ -293,18 +297,8 @@ struct DeliveryControlPanel: View {
     @ViewBuilder
     private var correctionControl: some View {
         if shift.deliveries.count > 1 {
-            Button {
-                review(.grouping)
-            } label: {
-                Label("Correct Grouping", systemImage: "arrow.triangle.branch")
-                    .labelStyle(DashCompactLabelStyle())
-                    .dashFont(.body)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Correct which deliveries were accepted together")
-            .accessibilityIdentifier("correctOffersButton")
+            reviewButton(.correctGrouping, systemImage: "arrow.triangle.branch") { review(.grouping) }
+                .accessibilityIdentifier("correctOffersButton")
         }
     }
 
@@ -322,19 +316,33 @@ struct DeliveryControlPanel: View {
     @ViewBuilder
     private var recoveryControl: some View {
         if shift.deliveries.contains(where: { $0.state == .delivered }) {
-            Button {
-                review(.recovery)
-            } label: {
-                Label("Reopen a Delivered Delivery", systemImage: "arrow.uturn.backward.circle")
-                    .labelStyle(DashCompactLabelStyle())
-                    .dashFont(.body)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Reopen a delivery you marked delivered by mistake")
-            .accessibilityIdentifier("reopenDeliveryButton")
+            reviewButton(.reopen, systemImage: "arrow.uturn.backward.circle") { review(.recovery) }
+                .accessibilityIdentifier("reopenDeliveryButton")
         }
+    }
+
+    /// One of the three corrections under the cards: small, borderless and
+    /// leading, with the 44-point target on the label itself so the whole row
+    /// height takes the tap. Named for what it prints; what it is for is its
+    /// hint.
+    private func reviewButton(
+        _ control: DeliveryReviewControl,
+        systemImage: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Label(control.title, systemImage: systemImage)
+                .labelStyle(DashCompactLabelStyle())
+                .dashFont(.body)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(control.spokenLabel)
+        .accessibilityHint(control.hint)
+        .accessibilityInputLabels(control.inputLabels.map { Text($0) })
     }
 
     // MARK: Actions
@@ -358,13 +366,20 @@ struct DeliveryControlPanel: View {
                 // The step is read from the delivery's own state and applied to
                 // that same delivery, so a card can only ever advance itself.
                 switch numbered.delivery.state.nextAction {
-                case .arriveAtPickup: try service.markArrivedAtPickup(numbered.delivery)
+                case .arriveAtPickup:
+                    try service.markArrivedAtPickup(numbered.delivery)
+                    LifecycleAnnouncement.stepRecorded(number: numbered.number, action: .arriveAtPickup).post()
                 case .pickUp:
                     // Through the one path every surface records Picked Up by,
                     // which is where the driver's resume-after-progress setting
                     // is applied.
                     let result = try DeliveryProgressService(context: modelContext)
                         .record(.pickedUp, of: numbered.delivery)
+                    // What the parked setting did is said by its own line,
+                    // which names the step too; one sentence, not two.
+                    if result.parked.notice == nil {
+                        LifecycleAnnouncement.stepRecorded(number: numbered.number, action: .pickUp).post()
+                    }
                     show(result.parked, action: result.undoableAction)
                 case .complete:
                     // Read before the write, because the card disappears with
@@ -391,14 +406,17 @@ struct DeliveryControlPanel: View {
                         // One Undo for the step and the driving it resumed;
                         // reopening alone would leave the vehicle driving.
                         show(result.parked, action: result.undoableAction)
+                    } else if offerToUndo(numbered, parked: result.parked.notice) {
+                        LifecycleAnnouncement.undoOffered(statement: numbered.deliveredStatement).post()
                     } else {
-                        offerToUndo(numbered, parked: result.parked.notice)
+                        LifecycleAnnouncement.stepRecorded(number: numbered.number, action: .complete).post()
                     }
                 case .start, nil: break
                 }
             case let .cancel(numbered):
                 pendingCancellation = nil
                 try service.cancelDelivery(numbered.delivery)
+                LifecycleAnnouncement.deliveryCancelled(number: numbered.number).post()
             }
         } catch let error as DeliveryLifecycleError {
             lifecycleError = error
@@ -430,7 +448,24 @@ struct DeliveryControlPanel: View {
     /// lifecycle path to keep in agreement with the first.
     private func confirm(_ suggestion: DeliveryProgressSuggestion) {
         guard let numbered = activeDeliveries.first(where: { $0.id == suggestion.deliveryID }) else { return }
+        advance(numbered)
+    }
+
+    /// A press of a delivery's step, from its card or its reminder: recorded
+    /// once, however many times the press lands.
+    private func advance(_ numbered: NumberedDelivery) {
+        guard tapGuard.admit(.deliveryStep, at: .now) else { return }
         perform(.advance(numbered))
+    }
+
+    /// Where each card sits among the deliveries in progress, counted in the
+    /// order they are drawn: offer by offer, top to bottom.
+    private static func positions(in groups: [DeliveryGroup]) -> [UUID: Int] {
+        let drawn = groups.flatMap(\.deliveries)
+        return Dictionary(
+            drawn.enumerated().map { index, numbered in (numbered.id, index + 1) },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 
     /// The policy, held once rather than built per read, and held here rather
@@ -487,12 +522,17 @@ struct DeliveryControlPanel: View {
     /// The state is derived by the same rule the write will apply, so the offer
     /// cannot exist for a delivery the service would refuse. A row it refuses is
     /// one the app cannot produce, and no banner is shown for one.
-    private func offerToUndo(_ numbered: NumberedDelivery, parked: PickupWorkflowNotice?) {
+    ///
+    /// Returns whether the offer was made, so the announcement can say where
+    /// the Undo is only when there is one.
+    @discardableResult
+    private func offerToUndo(_ numbered: NumberedDelivery, parked: PickupWorkflowNotice?) -> Bool {
         guard let restored = try? DeliveryRecovery(
             reopening: DeliveryLifecycleRecord(numbered.delivery)
-        ).restoredState else { return }
+        ).restoredState else { return false }
 
         transientUndo = .delivered(numbered, restoredTo: restored, parked: parked)
+        return true
     }
 
     /// Says what the driver's resume-after-progress setting did, when it did
@@ -503,7 +543,7 @@ struct DeliveryControlPanel: View {
     private func show(_ parked: ParkedProgressOutcome, action: ParkedProgressAction?) {
         guard let notice = parked.notice else { return }
         transientUndo = .parked(notice, action: action)
-        AccessibilityNotification.Announcement(notice.spokenLabel).post()
+        LifecycleAnnouncer.announce(notice.spokenLabel)
     }
 
     private var isConfirmingCancellation: Binding<Bool> {
@@ -605,6 +645,9 @@ private struct DeliveryProgressSuggestionCard: View {
         .buttonStyle(.bordered)
         .contentShape(Rectangle())
         .accessibilityLabel(suggestion.spokenActionLabel)
+        // Voice Control answers to what the button prints, which the spoken
+        // name above words as the app's other step controls do.
+        .accessibilityInputLabels([Text(suggestion.actionTitle), Text(suggestion.action.title)])
         .accessibilityIdentifier("deliverySuggestionActionButton")
     }
 
@@ -616,6 +659,7 @@ private struct DeliveryProgressSuggestionCard: View {
         .buttonStyle(.bordered)
         .contentShape(Rectangle())
         .accessibilityLabel(suggestion.spokenDismissLabel)
+        .accessibilityInputLabels([Text(suggestion.dismissTitle)])
         .accessibilityIdentifier("deliverySuggestionDismissButton")
     }
 }
@@ -664,6 +708,7 @@ private struct OfferGroupHeader: View {
             .compactMap { $0 }
             .joined(separator: " ")
         )
+        .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("offerGroupHeader")
     }
 }
@@ -683,6 +728,12 @@ private struct ActiveDeliveryCard: View {
     /// records no offer at all, which is a row the app cannot produce. Both are
     /// drawn exactly as a card was drawn before offers existed.
     let offer: NumberedOffer?
+
+    /// Where this card sits among the deliveries in progress, from one, and
+    /// how many there are. Said after the card's name, so a listener moving
+    /// between stacked cards knows how far through them they are.
+    let position: Int
+    let inProgressCount: Int
 
     let advance: () -> Void
     let cancel: () -> Void
@@ -713,6 +764,9 @@ private struct ActiveDeliveryCard: View {
                 identity(asOf: context.date)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(spokenStatus(asOf: context.date))
+                    // Each card's heading, so a listener can move card to card
+                    // by headings and skip the controls between them.
+                    .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("activeDeliveryStatus")
             }
 
@@ -738,6 +792,10 @@ private struct ActiveDeliveryCard: View {
                     .dashPrimaryAction()
                     .controlSize(.large)
                     .accessibilityLabel(numbered.spokenLabel(for: action))
+                    // The printed step first, which the spoken name above
+                    // words as an instruction: `Delivered` is printed and
+                    // `Mark delivery completed` is heard.
+                    .accessibilityInputLabels(numbered.stepInputLabels(for: action).map { Text($0) })
                     .accessibilityIdentifier("deliveryActionButton")
                 }
             }
@@ -881,16 +939,20 @@ private struct ActiveDeliveryCard: View {
             }
 
             Button(role: .destructive, action: cancel) {
-                Text("Cancel \(numbered.title)")
+                // The 44-point target is the label's own frame, so the whole
+                // line takes the tap rather than the words alone.
+                Text(numbered.cancelTitle)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
             }
-                .dashFont(.body)
-                .buttonStyle(.borderless)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-                .accessibilityLabel(numbered.spokenCancelLabel)
-                .accessibilityIdentifier("cancelDeliveryButton")
+            .dashFont(.body)
+            .buttonStyle(.borderless)
+            .accessibilityLabel(numbered.spokenCancelLabel)
+            .accessibilityHint("Asks you to confirm first.")
+            .accessibilityInputLabels(numbered.cancelInputLabels.map { Text($0) })
+            .accessibilityIdentifier("cancelDeliveryButton")
         }
     }
 
@@ -955,13 +1017,17 @@ private struct ActiveDeliveryCard: View {
     /// that is what tells the listener which card they are on, the place only
     /// when one was recorded, and the step as its own sentence.
     ///
+    /// With more than one delivery in progress the card's place among them
+    /// follows its name, `Delivery 3, 2 of 2 in progress, heading to the
+    /// customer`, so two cards at the same step never sound alike.
+    ///
     /// An expected amount is appended as its own **sentence** rather than as
     /// another comma-separated clause, because it is the one part of this label
     /// that has to say what it is not: a figure heard in a run-on list beside a
     /// time and a place is heard as this delivery's earnings.
     private func spokenStatus(asOf now: Date) -> String {
         let accepted = delivery.acceptedAt.formatted(date: .omitted, time: .shortened)
-        var parts = [numbered.spokenStatus]
+        var parts = [numbered.spokenStatus(position: position, of: inProgressCount)]
         if let place = delivery.pickupPlace {
             parts.append("from \(place.displayName)")
         }

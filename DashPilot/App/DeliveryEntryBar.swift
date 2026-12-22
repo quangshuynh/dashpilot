@@ -41,6 +41,11 @@ struct DeliveryEntryBar: View {
     @State private var isStartingGroupedOffer = false
     @State private var lifecycleError: DeliveryLifecycleError?
 
+    /// Ignores the second press of a double tap on Start Delivery. The first
+    /// press turns the control into Add Delivery, and a second landing on it
+    /// would record a delivery the driver never accepted.
+    @State private var tapGuard = RepeatedTapGuard()
+
     private var hasDeliveryInProgress: Bool {
         unfinishedDeliveries.contains { $0.shift?.id == shift.id }
     }
@@ -69,7 +74,10 @@ struct DeliveryEntryBar: View {
         }
         .sheet(isPresented: $isStartingGroupedOffer) {
             NewOfferSheet { count, sharing in
-                perform { _ = try DeliveryService(context: modelContext).startOffer(deliveryCount: count, sharing: sharing) }
+                perform {
+                    let offer = try DeliveryService(context: modelContext).startOffer(deliveryCount: count, sharing: sharing)
+                    announceStarted(offer.deliveries.map(\.id))
+                }
             }
         }
         .alert(
@@ -85,19 +93,34 @@ struct DeliveryEntryBar: View {
 
     /// One delivery: the wide control, worded for whether this is the first
     /// order in hand or one more.
+    ///
+    /// The bar is clamped at the first accessibility size, so a driver who
+    /// reads larger text than that can press and hold it for the Large Content
+    /// Viewer, which shows its title at their size.
     @ViewBuilder
     private var startButton: some View {
+        let control = DeliveryEntryControl.single
+        let title = control.title(hasDeliveryInProgress: hasDeliveryInProgress)
         let button = Button {
-            perform { _ = try DeliveryService(context: modelContext).startDelivery() }
+            guard tapGuard.admit(.startDelivery, at: .now) else { return }
+            perform {
+                let delivery = try DeliveryService(context: modelContext).startDelivery()
+                announceStarted([delivery.id])
+            }
         } label: {
-            Text(hasDeliveryInProgress ? "Add Delivery" : DeliveryAction.start.title)
+            Text(title)
                 .dashFont(.control)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
         }
         .controlSize(.large)
-        .accessibilityLabel(hasDeliveryInProgress ? "Add another delivery" : DeliveryAction.start.spokenLabel)
+        .accessibilityLabel(control.spokenLabel(hasDeliveryInProgress: hasDeliveryInProgress))
+        .accessibilityHint(control.hint)
+        .accessibilityInputLabels(control.inputLabels(hasDeliveryInProgress: hasDeliveryInProgress).map { Text($0) })
+        .accessibilityShowsLargeContentViewer {
+            Label(title, systemImage: "plus.circle")
+        }
         .accessibilityIdentifier("startDeliveryButton")
 
         if isProminent {
@@ -109,17 +132,20 @@ struct DeliveryEntryBar: View {
 
     /// An offer of several: narrow, bordered, and never prominent. At
     /// accessibility sizes it keeps its glyph and gives up its word, so the bar
-    /// stays one row and the wide control keeps room for its title.
+    /// stays one row and the wide control keeps room for its title; pressed
+    /// and held, the Large Content Viewer shows the word again.
     private var severalButton: some View {
-        Button {
+        let control = DeliveryEntryControl.several
+        let title = control.title(hasDeliveryInProgress: hasDeliveryInProgress)
+        return Button {
             isStartingGroupedOffer = true
         } label: {
             if dynamicTypeSize.isAccessibilitySize {
                 Image(systemName: "square.stack.3d.up")
                     .dashFont(.control)
-                    .frame(minWidth: 44)
+                    .frame(minWidth: 44, minHeight: 44)
             } else {
-                Label("Several", systemImage: "square.stack.3d.up")
+                Label(title, systemImage: "square.stack.3d.up")
                     .labelStyle(DashCompactLabelStyle())
                     .dashFont(.control)
                     .lineLimit(1)
@@ -128,8 +154,23 @@ struct DeliveryEntryBar: View {
         .buttonStyle(.bordered)
         .controlSize(.large)
         .fixedSize()
-        .accessibilityLabel("Start an offer containing several deliveries")
+        .accessibilityLabel(control.spokenLabel(hasDeliveryInProgress: hasDeliveryInProgress))
+        .accessibilityHint(control.hint)
+        .accessibilityInputLabels(control.inputLabels(hasDeliveryInProgress: hasDeliveryInProgress).map { Text($0) })
+        .accessibilityShowsLargeContentViewer {
+            Label(title, systemImage: "square.stack.3d.up")
+        }
         .accessibilityIdentifier("startOfferButton")
+    }
+
+    /// Tells VoiceOver which deliveries were just started, by the numbers this
+    /// shift gave them. Nothing is said when they cannot be found, which only
+    /// a failed write produces, and that is the alert's to say.
+    private func announceStarted(_ deliveryIDs: [UUID]) {
+        let started = Set(deliveryIDs)
+        let numbers = shift.numberedDeliveries.filter { started.contains($0.id) }.map(\.number)
+        guard !numbers.isEmpty else { return }
+        LifecycleAnnouncement.deliveriesStarted(numbers: numbers).post()
     }
 
     /// A refused start is said in an alert, the way the panel above says every
