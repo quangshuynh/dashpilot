@@ -65,6 +65,12 @@ final class DashPilotUITests: XCTestCase {
     /// The largest accessibility text size iOS offers, as UIKit names it.
     private static let accessibilityXXXLTextSize = "UICTContentSizeCategoryAccessibilityXXXL"
 
+    /// How long after a press of Start Shift, Start Delivery or a step the app
+    /// ignores another press of the same kind, with a margin. The app's own
+    /// window is one second (`RepeatedTapGuard`); a journey pressing again on
+    /// purpose waits it out, as a driver reaching the next stop always has.
+    private static let repeatedTapWindow: TimeInterval = 1.2
+
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
@@ -1403,15 +1409,46 @@ final class DashPilotUITests: XCTestCase {
         let app = launchWithEmptyStore()
         let startShift = app.buttons["startShiftButton"]
         XCTAssertTrue(startShift.appears())
-        startShift.tap()
+        XCTAssertEqual(startShift.label, "Start shift")
+        // A double tap starts one shift and nothing else: the second press is
+        // neither refused as a second start nor taken by whatever control is
+        // drawn where Start was.
+        startShift.doubleTap()
 
         XCTAssertTrue(app.buttons["pauseShiftButton"].appears())
+        XCTAssertFalse(
+            app.alerts.firstMatch.appears(timeout: 2),
+            "The second press of a double tap is ignored rather than refused"
+        )
         XCTAssertTrue(app.descendants(matching: .any)["activeShiftStatus"].exists)
         XCTAssertFalse(app.buttons["resumeShiftButton"].exists)
+        XCTAssertFalse(app.buttons["resumeDrivingButton"].exists, "Nothing but the start was recorded")
         let entry = app.buttons["startDeliveryButton"]
         XCTAssertTrue(entry.appears())
 
+        // Park is about the vehicle and Pause about the shift, in their names
+        // as well as their effects; each one's consequence is its hint, pinned
+        // by `ShiftControlWordingTests`.
+        let parkControl = app.buttons["parkShiftButton"]
+        XCTAssertTrue(reachShiftControl(parkControl, in: app))
+        XCTAssertEqual(parkControl.label, "Park vehicle")
+        XCTAssertGreaterThanOrEqual(onPixelGrid(parkControl.frame.height), 44)
+        let pauseControl = app.buttons["pauseShiftButton"]
+        XCTAssertTrue(reachShiftControl(pauseControl, in: app))
+        XCTAssertEqual(pauseControl.label, "Pause shift")
+        XCTAssertEqual(app.buttons["endShiftButton"].label, "End shift")
+        let editStart = app.buttons["editShiftStartButton"]
+        XCTAssertTrue(scrollUntilHittable(editStart, in: app))
+        XCTAssertGreaterThanOrEqual(onPixelGrid(editStart.frame.height), 44, "Edit Start is a full-size target")
+        // Offered only until driving is recorded, which depends on the
+        // simulator's location permission.
+        let changeVehicle = app.buttons["changeShiftVehicleButton"]
+        if changeVehicle.exists {
+            XCTAssertGreaterThanOrEqual(onPixelGrid(changeVehicle.frame.height), 44, "Change is a full-size target")
+        }
+
         pressPark(in: app)
+        XCTAssertEqual(app.buttons["resumeDrivingButton"].label, "Resume driving")
         let parked = app.descendants(matching: .any)["parkedShiftNotice"]
         XCTAssertTrue(parked.appears())
         XCTAssertTrue(parked.label.contains("Parked") && parked.label.contains("still running"), "Showed: \(parked.label)")
@@ -1459,14 +1496,36 @@ final class DashPilotUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["pausedShiftStatus"].appears(), "Continue preserves Pause")
 
         XCTAssertTrue(scrollToTop(reaching: resume, in: app))
+        XCTAssertEqual(resume.label, "Resume shift")
         resume.tap()
         XCTAssertTrue(app.buttons["pauseShiftButton"].appears())
         XCTAssertTrue(app.descendants(matching: .any)["activeShiftStatus"].exists)
         XCTAssertTrue(entry.appears(), "Resumed: the entry is back")
 
+        // End asks first. Keeping the shift running writes nothing; ending it
+        // is the destructive choice of the two, and only then is the recap
+        // offered.
         let end = app.buttons["endShiftButton"]
         XCTAssertTrue(reachShiftControl(end, in: app))
         end.tap()
+        let confirmEnd = app.buttons["confirmEndShiftButton"]
+        let keepShift = app.buttons["keepShiftRunningButton"]
+        XCTAssertTrue(confirmEnd.appears(), "End Shift asks before it ends anything")
+        XCTAssertTrue(keepShift.exists, "The question has its explicit way back")
+        XCTAssertEqual(confirmEnd.label, "End Shift")
+        XCTAssertEqual(keepShift.label, "Keep Shift Running")
+        XCTAssertTrue(
+            app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "End This Shift?")).firstMatch.exists,
+            "The question names what ends"
+        )
+        attachScreenshot("end-shift-confirmation")
+        tapClosingDialog(keepShift)
+        XCTAssertFalse(app.buttons["recapDone"].exists, "Keeping it running ends nothing")
+        XCTAssertTrue(app.descendants(matching: .any)["activeShiftStatus"].exists, "The shift is still running")
+        XCTAssertTrue(entry.appears(), "And still records deliveries")
+        XCTAssertTrue(reachShiftControl(end, in: app))
+        end.tap()
+        confirmEndShift(in: app)
         closeRecap(in: app)
         XCTAssertTrue(startShift.appears())
         XCTAssertTrue(
@@ -1571,6 +1630,11 @@ final class DashPilotUITests: XCTestCase {
         XCTAssertTrue(scrollTo(third, in: app))
         XCTAssertTrue(third.label.contains("Next step, mark delivery completed"), "Showed: \(third.label)")
         assertDeliveryClock(third, initialMinutes: 4, launchBeganAt: launchBeganAt)
+        // Each card says where it sits among the deliveries in progress, right
+        // after its name, so two stacked cards never sound alike.
+        XCTAssertTrue(second.label.hasPrefix("Delivery 2, 1 of 2 in progress"), "Showed: \(second.label)")
+        XCTAssertTrue(third.label.hasPrefix("Delivery 3, 2 of 2 in progress"), "Showed: \(third.label)")
+        XCTAssertNotEqual(second.label, third.label)
         attachScreenshot("work-stacked-deliveries")
 
         // The card leads with its state, then the step, then cancelling.
@@ -1581,6 +1645,23 @@ final class DashPilotUITests: XCTestCase {
         XCTAssertLessThan(accepted.frame.minY, cancel.frame.minY, "Cancelling sits below the step, not beside it")
         XCTAssertGreaterThan(accepted.frame.height, cancel.frame.height - 1, "The step is the dominant control")
         XCTAssertGreaterThanOrEqual(onPixelGrid(cancel.frame.height), 44, "A quiet control is still a full-size target")
+        // And the whole of that target takes the tap: a press near its top
+        // edge, clear of the words, still asks to cancel Delivery 2.
+        cancel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        XCTAssertTrue(
+            app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Cancel Delivery 2?")).firstMatch.appears(),
+            "A press at the edge of the 44-point target is a press of the control"
+        )
+        tapClosingDialog(app.buttons["Keep Delivering"])
+        XCTAssertEqual(accepted.label, "Delivery 2. Mark arrived at pickup", "Keeping it changes nothing")
+
+        // The corrections under the cards are full-size targets, not only
+        // their words.
+        for identifier in ["editStackButton", "correctOffersButton", "reopenDeliveryButton"] {
+            let control = app.buttons[identifier]
+            XCTAssertTrue(scrollUntilHittable(control, in: app), "\(identifier) is offered for this stack")
+            XCTAssertGreaterThanOrEqual(onPixelGrid(control.frame.height), 44, "\(identifier) is a full-size target")
+        }
 
         XCUIDevice.shared.press(.home)
         app.activate()
@@ -2077,7 +2158,21 @@ final class DashPilotUITests: XCTestCase {
         let action = deliveryButton("deliveryActionButton", containing: "Delivery 1", in: app)
         XCTAssertTrue(scrollUntilHittable(action, in: app))
         attachScreenshot("work-active-delivery")
-        for expected in ["Mark arrived at pickup", "Mark order picked up", "Mark delivery completed"] {
+
+        // A double tap records one step. The second press lands on the
+        // redrawn button, which already offers the next step, inside the
+        // window the app ignores a repeated press for.
+        XCTAssertTrue(waitForLabel(action, toContain: "Mark arrived at pickup"), "Showed: \(action.label)")
+        XCTAssertTrue(revealAboveEntryBar(action, in: app), "The control is clear of the bars")
+        action.doubleTap()
+        var lastPress = Date.now
+        XCTAssertTrue(waitForLabel(action, toContain: "Mark order picked up"), "Showed: \(action.label)")
+        XCTAssertFalse(
+            waitForLabel(action, toContain: "Mark delivery completed", timeout: 2),
+            "One press recorded one step, not two: \(action.label)"
+        )
+
+        for expected in ["Mark order picked up", "Mark delivery completed"] {
             XCTAssertTrue(
                 waitForLabel(action, toContain: expected),
                 "The control should offer \(expected), showed: \(action.label)"
@@ -2086,8 +2181,15 @@ final class DashPilotUITests: XCTestCase {
                 app.buttons["cancelDeliveryButton"].exists,
                 "A delivery in progress can be cancelled"
             )
+            waitOutRepeatedTapWindow(since: lastPress)
             tapWithinReach(action, in: app)
+            lastPress = .now
         }
+
+        // The line Delivered leaves offers its Undo as a full-size target.
+        let undo = app.buttons["undoDeliveredButton"]
+        XCTAssertTrue(undo.appears(), "Delivered offers to take it back")
+        XCTAssertGreaterThanOrEqual(onPixelGrid(undo.frame.height), 44)
 
         let status = app.descendants(matching: .any)["deliveryStatus"]
         XCTAssertTrue(waitForLabel(status, toContain: "1 delivery completed"), "Status: \(status.label)")
@@ -2098,6 +2200,7 @@ final class DashPilotUITests: XCTestCase {
         // And the shift can now be ended, with the delivery recorded against it.
         XCTAssertTrue(reachShiftControl(app.buttons["endShiftButton"], in: app))
         app.buttons["endShiftButton"].tap()
+        confirmEndShift(in: app)
         // View Shift Details opens the shift that just ended from its recap.
         let details = app.buttons["recapViewDetails"]
         XCTAssertTrue(details.appears(), "The recap offers the shift's details")
@@ -2120,13 +2223,18 @@ final class DashPilotUITests: XCTestCase {
         let startDelivery = app.buttons["startDeliveryButton"]
         XCTAssertTrue(scrollTo(startDelivery, in: app))
         startDelivery.tap()
+        let startedFirstAt = Date.now
 
         let first = deliveryButton("deliveryActionButton", containing: "Delivery 1", in: app)
         XCTAssertTrue(waitForLabel(first, toContain: "Mark arrived at pickup"))
 
         // Starting another one is one tap, and it is still offered while the
-        // first is running rather than hidden behind anything.
+        // first is running rather than hidden behind anything. A moment
+        // later, as a second offer always is: a press within a second of the
+        // first is a double tap, and is ignored.
         XCTAssertTrue(startDelivery.exists, "Start Delivery stays available with a delivery in progress")
+        XCTAssertEqual(startDelivery.label, "Add another delivery")
+        waitOutRepeatedTapWindow(since: startedFirstAt)
         startDelivery.tap()
 
         let second = deliveryButton("deliveryActionButton", containing: "Delivery 2", in: app)
@@ -2403,8 +2511,11 @@ final class DashPilotUITests: XCTestCase {
         XCTAssertTrue(headers.firstMatch.label.contains("same pickup and drop-off"), headers.firstMatch.label)
 
         XCTAssertTrue(scrollToTop(reaching: startDelivery, in: app))
-        startDelivery.tap()
+        // However fast it is pressed twice: the second press of a double tap
+        // lands on Add Delivery, and is ignored.
+        startDelivery.doubleTap()
         XCTAssertTrue(waitForCount(actions, toEqual: 4), "One more delivery, not two")
+        XCTAssertFalse(waitUntil(timeout: 2) { actions.count > 4 }, "Still one more, not two")
         XCTAssertEqual(headers.count, 1, "The delivery started alone joined no group")
     }
 
@@ -2530,6 +2641,10 @@ final class DashPilotUITests: XCTestCase {
                 .firstMatch.appears(),
             "Ending is refused with a reason that counts them"
         )
+        XCTAssertFalse(
+            app.buttons["confirmEndShiftButton"].exists,
+            "An end that would be refused is refused at once, never asked about first"
+        )
         tapClosingDialog(app.buttons["OK"])
         XCTAssertTrue(app.buttons["endShiftButton"].appears(), "The shift is still running")
         XCTAssertTrue(rows(in: app).count == 0, "No completed shift appeared in history")
@@ -2571,6 +2686,9 @@ final class DashPilotUITests: XCTestCase {
         XCTAssertTrue(waitForCount(app.buttons.matching(identifier: "deliveryActionButton"), toEqual: 0))
         XCTAssertTrue(reachShiftControl(app.buttons["endShiftButton"], in: app))
         app.buttons["endShiftButton"].tap()
+        // Refused ends above were said at once, with no question first; the
+        // end that would be accepted asks.
+        confirmEndShift(in: app)
         closeRecap(in: app)
         openFirstShift(in: app)
         let summary = app.descendants(matching: .any)["shiftDetailDeliverySummary"]
@@ -2866,6 +2984,13 @@ final class DashPilotUITests: XCTestCase {
         let remove = app.buttons["removePickupPlaceButton"]
         XCTAssertTrue(remove.appears())
         remove.tap()
+        // Asked first, naming what goes and from which delivery.
+        XCTAssertTrue(
+            app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Remove Pickup Place from Delivery 1?"))
+                .firstMatch.appears(),
+            "The removal names what it removes"
+        )
+        tapClosingDialog(app.buttons["confirmRemovePickupPlaceButton"])
         XCTAssertTrue(waitForLabel(status, toContain: "waiting at the pickup"), "Showed: \(status.label)")
         XCTAssertFalse(status.label.contains(Self.diner), "The place is gone")
         XCTAssertEqual(action.label, "Delivery 1. Mark order picked up", "Exactly where it was in its lifecycle")
@@ -2887,7 +3012,9 @@ final class DashPilotUITests: XCTestCase {
 
         let edit = app.buttons["editStackButton"]
         XCTAssertTrue(scrollUntilHittable(edit, in: app), "Offered while two deliveries are in progress")
-        edit.tap()
+        // The whole row is the control: a press in its blank trailing part,
+        // clear of the words, opens the editor.
+        edit.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
 
         func row(_ name: String) -> XCUIElement {
             app.buttons.matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@", "stackDeliveryRow", name))
@@ -2900,6 +3027,10 @@ final class DashPilotUITests: XCTestCase {
         )
         let markPickup = app.buttons["markSamePickupButton"]
         XCTAssertFalse(markPickup.isEnabled, "Nothing chosen yet")
+        XCTAssertFalse(
+            app.buttons["separatePickupButton"].isEnabled,
+            "Nothing chosen shares a pickup, so there is nothing to take back"
+        )
         row("Delivery 2").tap()
         XCTAssertFalse(markPickup.isEnabled, "One delivery shares a stop with nobody")
         row("Delivery 3").tap()
@@ -3190,6 +3321,7 @@ final class DashPilotUITests: XCTestCase {
         let startDelivery = app.buttons["startDeliveryButton"]
         XCTAssertTrue(startDelivery.appears())
         startDelivery.tap()
+        let startedFirstAt = Date.now
         XCTAssertTrue(waitForCount(app.buttons.matching(identifier: "deliveryActionButton"), toEqual: 1))
         XCTAssertFalse(
             app.buttons["reopenDeliveryButton"].exists,
@@ -3198,6 +3330,7 @@ final class DashPilotUITests: XCTestCase {
         XCTAssertFalse(app.buttons["correctOffersButton"].exists, "One delivery is not a grouping")
 
         XCTAssertTrue(scrollToTop(reaching: startDelivery, in: app))
+        waitOutRepeatedTapWindow(since: startedFirstAt)
         startDelivery.tap()
         XCTAssertTrue(waitForCount(app.buttons.matching(identifier: "deliveryActionButton"), toEqual: 2))
         XCTAssertTrue(scrollTo(app.buttons["correctOffersButton"], in: app), "Two deliveries can be regrouped")
@@ -3721,6 +3854,7 @@ final class DashPilotUITests: XCTestCase {
         // End is below the delivery section, so it is searched for.
         XCTAssertTrue(reachShiftControl(endButton, in: app))
         endButton.tap()
+        confirmEndShift(in: app)
         closeRecap(in: app)
 
         assertTheShiftReachedHistory(in: app)
@@ -3733,6 +3867,29 @@ final class DashPilotUITests: XCTestCase {
         XCTAssertTrue(done.appears(), "The recap follows a completed end")
         done.tap()
         XCTAssertTrue(done.disappears(), "Done dismisses it")
+    }
+
+    /// Answers the question End Shift asks with End Shift, once it is asked.
+    ///
+    /// End asks before anything is written whenever the end would be
+    /// accepted; `testParkAndPauseAreDistinctStatesOfTheRunningShift` proves
+    /// the question and its way back.
+    @MainActor
+    private func confirmEndShift(in app: XCUIApplication) {
+        let confirm = app.buttons["confirmEndShiftButton"]
+        XCTAssertTrue(confirm.appears(), "End Shift asks before it ends anything")
+        tapClosingDialog(confirm)
+    }
+
+    /// Waits until a second, deliberate press of a control last pressed at
+    /// `lastPress` is past the window the app ignores a repeated press for.
+    /// Returns at once when that is already so.
+    @MainActor
+    private func waitOutRepeatedTapWindow(since lastPress: Date) {
+        let ready = lastPress.addingTimeInterval(Self.repeatedTapWindow)
+        while Date.now < ready {
+            RunLoop.current.run(until: min(ready, Date.now.addingTimeInterval(0.2)))
+        }
     }
 
     /// Confirms a shift just ended is listed in History, then returns to the top
@@ -4100,6 +4257,7 @@ final class DashPilotUITests: XCTestCase {
         startShiftAndDelivery(in: app)
 
         let action = deliveryButton("deliveryActionButton", containing: "Delivery 1", in: app)
+        var lastPress = Date.distantPast
         for expected in ["Mark arrived at pickup", "Mark order picked up", "Mark delivery completed"] {
             XCTAssertTrue(waitForLabel(action, toContain: expected), "Showed: \(action.label)")
             XCTAssertFalse(
@@ -4110,7 +4268,9 @@ final class DashPilotUITests: XCTestCase {
                 app.buttons["shiftDetailDeliveryTipsButton"].exists,
                 "And neither is tip entry, which is the same typing at the same wheel"
             )
+            waitOutRepeatedTapWindow(since: lastPress)
             tapWithinReach(action, in: app)
+            lastPress = .now
         }
 
         let endButton = app.buttons["endShiftButton"]
@@ -4121,6 +4281,7 @@ final class DashPilotUITests: XCTestCase {
         )
         XCTAssertFalse(app.buttons["shiftDetailDeliveryTipsButton"].exists)
         endButton.tap()
+        confirmEndShift(in: app)
         closeRecap(in: app)
 
         assertTheShiftReachedHistory(in: app)

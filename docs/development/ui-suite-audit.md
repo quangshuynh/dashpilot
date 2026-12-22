@@ -21,6 +21,21 @@ again from its own details, with Home and Money reading the corrected working ti
 that no fuel purchase was recorded. `testTheShiftEndIsCorrectedOnceTheDeliveryBlockingItIs` drives
 the same combined editor for the end.
 
+The lifecycle accessibility interval (#55, #87) keeps the suite at 40 and adds no journey.
+`testParkAndPauseAreDistinctStatesOfTheRunningShift` now also double-taps `Start Shift`, reads each
+shift control's spoken name and the 44-point targets, and answers End Shift's question both ways;
+every other journey that ends a shift from Work answers it through `confirmEndShift(in:)`.
+`testRecordsADeliveryThroughItsLifecycle` double-taps the first step and records one,
+`testTheOfferSheetRecordsOneOfferOrNothing` double-taps `Add Delivery` and records one,
+`testRecoveredStackedDeliveriesStayDistinctAndSurviveLeavingTheApp` reads each stacked card's position
+and presses the edge of a 44-point target, `testEditStackMarksSeparateDeliveriesSamePickupWithoutRecreatingThem`
+reads the disabled `Not Same Pickup`, and `testAPickupPlaceIsNamedReusedChangedAndRemoved` answers
+the removal's question. A journey that presses `Start Delivery` or a step again on purpose first
+waits out the one second the app ignores a repeated press for, through
+`waitOutRepeatedTapWindow(since:)`. That is a wait on the clock, and deliberately so: it is the
+product's rule (`RepeatedTapGuard`), not a race being waited past, and it returns at once when the
+second has already gone by.
+
 DashPilot's UI suite is **40 essential journeys**, and every pull request runs all of them after the
 build and the whole domain suite. This page records why the suite has that shape: what the red runs
 before it had in common, how each of the 82 journeys it replaced was classified, which product risk
@@ -194,14 +209,14 @@ section names one that no longer exists.
 | The real store opens rather than the failure screen, and a driver with no completed shift reads the first-run notices on Home and Money instead of empty figures | `testLaunchesIntoShiftScreen` | `PersistenceTests`, every migration suite, `FirstRunGuidanceTests` |
 | A new driver is welcomed once, and finishing it persists across a relaunch | `testFirstLaunchShowsTheWelcomeOnceAndFinishingItPersists` | `OnboardingPolicyTests` |
 | The welcome reopens from Settings and is usable at the largest text size, and Home's first-run notice is reachable and readable at that size | `testTheWelcomeReopensFromSettingsAtTheLargestTextSize` | `OnboardingPolicyTests`, `FirstRunGuidanceTests` |
-| Running work survives leaving and relaunching the app | `testRecoveredStackedDeliveriesStayDistinctAndSurviveLeavingTheApp`, `testMonthsHoldTheirDaysStepBackAndSurviveLeavingTheApp` | `DeliveryPersistenceTests`, `ShiftServiceTests` (relaunch recovery), `RealWorldRecoveryTests` |
+| Running work survives leaving and relaunching the app, and its stacked cards say which of them each is | `testRecoveredStackedDeliveriesStayDistinctAndSurviveLeavingTheApp`, `testMonthsHoldTheirDaysStepBackAndSurviveLeavingTheApp` | `DeliveryPersistenceTests`, `ShiftServiceTests` (relaunch recovery), `RealWorldRecoveryTests`, `DeliveryControlWordingTests` |
 
 ### The shift: start, Park, Pause, end
 
 | Risk | Journey | Below the UI |
 | --- | --- | --- |
 | A shift starts, runs and ends into History, and its start can be corrected running and finished | `testStartsAndEndsAShift` | `ShiftTests`, `ShiftServiceTests`, `ShiftTimeCorrectionTests`, `ShiftTimeCorrectionServiceTests` |
-| Park and Pause stay distinct: parked still runs and takes offers, paused stops working time and deliveries | `testParkAndPauseAreDistinctStatesOfTheRunningShift` | `RouteSuspensionTests`, `ShiftPauseServiceTests`, `ShiftPauseTests` |
+| Park and Pause stay distinct: parked still runs and takes offers, paused stops working time and deliveries; each control is named for what it stops, a double-tapped Start starts one shift, and End asks before it ends | `testParkAndPauseAreDistinctStatesOfTheRunningShift` | `RouteSuspensionTests`, `ShiftPauseServiceTests`, `ShiftPauseTests`, `ShiftControlWordingTests`, `RepeatedTapGuardTests` |
 | The live route grows, freezes while paused, and records no distance from the break | `testARecordedRouteGrowsFreezesWhilePausedAndLeavesTheBreakOut` | `ActiveShiftRouteServiceTests`, `LocationTrackingServiceTests`, `RouteMileageCalculatorTests` |
 | Nothing a driver should not do at the wheel is offered while a shift runs | `testARunningShiftOffersOnlyWhatItsStateAllows` | `ShiftPauseCorrectionServiceTests`, `ShiftEndCorrectionServiceTests`, `HistoricalDeliveryCancellationServiceTests` |
 | The driving surface is whole and reachable at the largest text size | `testTheRunningShiftAtTheLargestTextSize` | `DashTypographyTests` |
@@ -211,17 +226,17 @@ section names one that no longer exists.
 
 | Risk | Journey | Below the UI |
 | --- | --- | --- |
-| A delivery is recorded through its lifecycle, one named step at a time | `testRecordsADeliveryThroughItsLifecycle` | `DeliveryTests`, `DeliveryServiceTests`, `DeliveryWordingTests` |
+| A delivery is recorded through its lifecycle, one named step at a time, and a double tap records one step | `testRecordsADeliveryThroughItsLifecycle` | `DeliveryTests`, `DeliveryServiceTests`, `DeliveryWordingTests`, `DeliveryControlWordingTests`, `RepeatedTapGuardTests` |
 | A second delivery runs beside the first as its own card | `testStartsASecondDeliveryWhileTheFirstIsRunning` | `StackedDeliveryStateTests`, `DeliveryActiveTimeTests` |
-| The several-delivery sheet records one offer or nothing | `testTheOfferSheetRecordsOneOfferOrNothing` | `DeliveryOfferServiceTests`, `SharedStopTests` |
+| The several-delivery sheet records one offer or nothing, and a double-tapped Add Delivery records one delivery | `testTheOfferSheetRecordsOneOfferOrNothing` | `DeliveryOfferServiceTests`, `SharedStopTests`, `RepeatedTapGuardTests` |
 | An immediate Undo of Delivered, and a reopening behind a confirmation | `testUndoingADeliveryMarkedDeliveredByMistake`, `testReopeningADeliveredDeliveryFromTheShiftsRecord` | `DeliveryRecoveryTests`, `DeliveryRecoveryServiceTests`, `StackedUndoTests` |
-| Ending is refused while work runs; a cancellation is confirmed and spares the other delivery | `testActiveDeliveriesBlockEndingUntilEachIsResolved` | `DeliveryServiceTests` (shift-end policy and cancellation) |
+| Ending is refused at once while work runs and asks only when it would be accepted; a cancellation is confirmed and spares the other delivery | `testActiveDeliveriesBlockEndingUntilEachIsResolved` | `DeliveryServiceTests` (shift-end policy and cancellation), `ShiftControlWordingTests` |
 | A reminder advances only its own delivery and claims no observation | `testRemindersStateTheirEvidenceAndAnswerOnlyTheirOwnDelivery` | `DeliveryProgressAssistanceTests` |
 | Park and Resume record the pickup, and Undo takes each step back | `testParkAndResumeRecordThePickupAndUndoTakesEachBack` | `ParkResumePickupWorkflowTests`, `SharedPickupWorkflowTests`, `AutomatedPickupStepUndoTests`, `ParkedProgressTests` |
 | Grouping is corrected on a running shift behind named confirmations | `testCorrectingGroupingOnARunningShift` | `OfferCorrectionServiceTests`, `OfferCorrectionInvarianceTests` |
-| Separate deliveries are marked as one stack without being recreated | `testEditStackMarksSeparateDeliveriesSamePickupWithoutRecreatingThem` | `StackEditTests`, `SharedStopTests` |
+| Separate deliveries are marked as one stack without being recreated, and an unavailable mark says so | `testEditStackMarksSeparateDeliveriesSamePickupWithoutRecreatingThem` | `StackEditTests`, `SharedStopTests`, `DeliveryControlWordingTests` |
 | The Live Activity's controls follow the driver's setting | `testLiveActivityLeadsWithParkOnlyUnderTheWorkflow` | `ShiftActivityControlPriorityTests`, `ShiftActivityCardLayoutTests`, `ShiftActivityContentTests` |
-| A pickup place is named, reused, changed and removed without moving the lifecycle | `testAPickupPlaceIsNamedReusedChangedAndRemoved` | `PickupPlaceServiceTests`, `PickupPlaceNameTests`, `PickupPlaceCorrectionTests`, `PickupWaitMetricsTests` |
+| A pickup place is named, reused, changed and removed behind a question naming the delivery, without moving the lifecycle | `testAPickupPlaceIsNamedReusedChangedAndRemoved` | `PickupPlaceServiceTests`, `PickupPlaceNameTests`, `PickupPlaceCorrectionTests`, `PickupWaitMetricsTests`, `DeliveryControlWordingTests` |
 
 ### History, detail, corrections and deletion
 
