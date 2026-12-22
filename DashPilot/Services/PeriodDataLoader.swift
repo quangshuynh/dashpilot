@@ -51,15 +51,22 @@ nonisolated struct PeriodDataSnapshot: Equatable, Sendable {
     let money: MoneyPeriodSummary?
     let insights: InsightsSeries?
     let patterns: WorkingPatterns?
+    /// Whether the store holds any completed shift at all, in any period. It
+    /// tells a driver who has not finished a shift yet from one whose chosen
+    /// period is empty, and is read in the same load as the figures, so the
+    /// two never disagree.
+    let hasAnyCompletedShift: Bool
 
     init(overview: HomePeriodSummary, current: PeriodMetrics?, previous: PeriodMetrics?,
-         money: MoneyPeriodSummary?, insights: InsightsSeries? = nil, patterns: WorkingPatterns? = nil) {
+         money: MoneyPeriodSummary?, insights: InsightsSeries? = nil, patterns: WorkingPatterns? = nil,
+         hasAnyCompletedShift: Bool) {
         self.overview = overview
         self.current = current
         self.previous = previous
         self.money = money
         self.insights = insights
         self.patterns = patterns
+        self.hasAnyCompletedShift = hasAnyCompletedShift
     }
 }
 
@@ -77,6 +84,18 @@ nonisolated enum PeriodDataLoader {
         let end = period.end
         return FetchDescriptor(predicate: #Predicate { $0.occurredAt >= start && $0.occurredAt < end },
                                sortBy: [SortDescriptor(\Expense.occurredAt, order: .reverse), SortDescriptor(\Expense.id)])
+    }
+
+    /// One completed shift at most: enough to tell a driver who has never
+    /// completed a shift from one whose chosen period is empty.
+    ///
+    /// Read inside ``load(_:in:)`` rather than by a view's `@Query`. A screen
+    /// that pushes another re-creates it on every update, and two such queries
+    /// on one context kept invalidating each other's views without end.
+    static var anyCompletedShift: FetchDescriptor<Shift> {
+        var descriptor = FetchDescriptor<Shift>(predicate: #Predicate { $0.endedAt != nil })
+        descriptor.fetchLimit = 1
+        return descriptor
     }
 
     static var recentShifts: FetchDescriptor<Shift> {
@@ -102,8 +121,10 @@ nonisolated enum PeriodDataLoader {
             let series = try InsightsSeriesBuilder.build(shifts: records, expenses: expenses.map(\.expenseRecord), window: window)
             try Task.checkCancellation()
             guard let latest = series.weeks.last else { throw CancellationError() }
+            let hasAnyCompletedShift = try !shifts.isEmpty || context.fetchCount(anyCompletedShift) > 0
             return PeriodDataSnapshot(overview: HomePeriodSummary(latest.metrics), current: nil,
-                                      previous: nil, money: nil, insights: series)
+                                      previous: nil, money: nil, insights: series,
+                                      hasAnyCompletedShift: hasAnyCompletedShift)
         }
         let currentExpenses = try context.fetch(expenses(in: request.period))
         let currentRecords = try records(in: request.period, details: request.includesRouteDetails,
@@ -136,10 +157,11 @@ nonisolated enum PeriodDataLoader {
             try WorkingPatternsBuilder.build(shifts: currentRecords, in: request.period, calendar: calendar)
         } : nil
         try Task.checkCancellation()
+        let hasAnyCompletedShift = try !currentRecords.isEmpty || context.fetchCount(anyCompletedShift) > 0
         return PeriodDataSnapshot(overview: HomePeriodSummary(current),
                                   current: request.includesRouteDetails ? current : nil,
                                   previous: request.includesRouteDetails ? previous : nil, money: money,
-                                  patterns: patterns)
+                                  patterns: patterns, hasAnyCompletedShift: hasAnyCompletedShift)
     }
 
     private static func records(in period: ReportingPeriod, details: Bool, fuel: Bool, context: ModelContext) throws -> [PeriodShiftRecord] {

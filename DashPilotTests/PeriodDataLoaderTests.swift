@@ -49,6 +49,39 @@ struct PeriodDataLoaderTests {
         #expect(withExpense.overview.earnings == nil)
     }
 
+    @Test("A first run is told apart from an empty period by any completed shift, in every kind of load")
+    func firstRunIsAnyCompletedShiftAnywhere() async throws {
+        let container = container
+        let window = try #require(InsightsWindow(endingAt: period.start.addingTimeInterval(3_600), calendar: .current))
+        let insightsRequest = PeriodLoadRequest(period: window.fetchPeriod, insightsWindow: window)
+        func loadInsights() async throws -> PeriodDataSnapshot {
+            try await Task.detached { try PeriodDataLoader.load(insightsRequest, in: container) }.value
+        }
+
+        let empty = try await load(details: true)
+        #expect(!empty.hasAnyCompletedShift)
+        let emptyInsights = try await loadInsights()
+        #expect(!emptyInsights.hasAnyCompletedShift)
+
+        // An expense and a running shift are records, but no shift has ended.
+        context.insert(try Expense(occurredAt: period.start, amount: Money(amount: 12), category: .fuel))
+        context.insert(Shift(startedAt: period.start.addingTimeInterval(600)))
+        try context.save()
+        let running = try await load()
+        #expect(!running.hasAnyCompletedShift)
+
+        // A completed shift long before the period still ends the first run.
+        let earlier = Shift(startedAt: period.start.addingTimeInterval(-90 * 86_400))
+        context.insert(earlier)
+        try earlier.end(at: earlier.startedAt.addingTimeInterval(3_600))
+        try context.save()
+        let elsewhere = try await load()
+        #expect(elsewhere.overview.completedShiftCount == 0, "The period itself is still empty")
+        #expect(elsewhere.hasAnyCompletedShift)
+        let elsewhereInsights = try await loadInsights()
+        #expect(elsewhereInsights.hasAnyCompletedShift)
+    }
+
     @Test func overviewMatchesAuthoritativeFullSummaryWithPartialCoverageAndTargets() async throws {
         try shift(earnings: 60, target: 25)
         try shift(offset: 7200, duration: 7200, earnings: 0, target: 20)
