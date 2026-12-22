@@ -3,9 +3,12 @@ import SwiftUI
 
 /// Creates or corrects one vehicle profile.
 ///
-/// Editing is a **draft**: both fields are view state and the store is written
-/// once, when the driver taps Save or Delete. Cancelling leaves the profile
-/// exactly as it was, and nothing is written per keystroke.
+/// Both fields are view state and the store is written once, when the driver
+/// taps Save or Delete. Cancelling leaves the profile exactly as it was, and
+/// nothing is written per keystroke. The fields are filled once per
+/// presentation, a swipe down cannot dismiss the sheet while they hold a
+/// change, and Save writes at most once, so a second tap while the sheet is
+/// leaving cannot add the same vehicle twice.
 ///
 /// **Both fields move together.** The model checks the name and the fuel economy
 /// before it writes either, so an edit that fixes the name and mistypes the
@@ -22,8 +25,18 @@ struct VehicleProfileEditor: View {
     @State private var milesPerGallonText = ""
     @State private var message: String?
     @State private var isConfirmingDeletion = false
+    @State private var seed = FormSeed<Entry>()
+    @State private var submission = SubmissionGate()
 
     @FocusState private var focusedField: Field?
+
+    /// What the sheet holds, compared with what it opened with.
+    private struct Entry: Equatable {
+        var name: String
+        var milesPerGallonText: String
+    }
+
+    private var entry: Entry { Entry(name: name, milesPerGallonText: milesPerGallonText) }
 
     private enum Field: Hashable {
         case name
@@ -103,6 +116,7 @@ struct VehicleProfileEditor: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: save)
+                        .disabled(submission.isClosed)
                         .accessibilityIdentifier("saveVehicleButton")
                 }
             }
@@ -118,7 +132,8 @@ struct VehicleProfileEditor: View {
                 Text("Shifts you worked in it are not changed. They keep the miles per gallon they recorded.")
             }
         }
-        .onAppear(perform: seed)
+        .interactiveDismissDisabled(seed.hasChanges(entry))
+        .onAppear(perform: fill)
     }
 
     /// A field under its own label, in the one shape every field on this
@@ -141,14 +156,17 @@ struct VehicleProfileEditor: View {
 
     private var milesPerGallonPlaceholder: String { MilesPerGallonInput(locale: locale).placeholder }
 
-    private func seed() {
-        if let vehicle {
-            name = vehicle.name
-            milesPerGallonText = MilesPerGallonInput(locale: locale).text(for: vehicle.milesPerGallon)
-            focusedField = .name
-        } else {
-            focusedField = .name
-        }
+    /// Fills the fields once per presentation, so returning to the sheet never
+    /// puts the stored profile back over a correction being typed.
+    private func fill() {
+        let initial = Entry(
+            name: vehicle?.name ?? "",
+            milesPerGallonText: vehicle.map { MilesPerGallonInput(locale: locale).text(for: $0.milesPerGallon) } ?? ""
+        )
+        guard seed.seed(initial) else { return }
+        name = initial.name
+        milesPerGallonText = initial.milesPerGallonText
+        focusedField = .name
     }
 
     /// Reads both fields, then writes once.
@@ -168,11 +186,16 @@ struct VehicleProfileEditor: View {
 
         let service = SettingsService(context: modelContext)
         do {
-            if let vehicle {
-                try service.updateVehicle(vehicle, name: name, milesPerGallon: milesPerGallon)
-            } else {
-                try service.addVehicle(name: name, milesPerGallon: milesPerGallon)
+            // Adding is not idempotent: a second tap while the sheet is leaving
+            // would add a second profile with the same name.
+            let didSave = try submission.submit {
+                if let vehicle {
+                    try service.updateVehicle(vehicle, name: name, milesPerGallon: milesPerGallon)
+                } else {
+                    try service.addVehicle(name: name, milesPerGallon: milesPerGallon)
+                }
             }
+            guard didSave else { return }
             dismiss()
         } catch {
             // The sheet stays open with what the driver typed. A name that could
@@ -209,6 +232,7 @@ struct CurrentGasPriceEditor: View {
     @State private var gasPriceText = ""
     @State private var message: String?
     @State private var hasRecordedPrice = false
+    @State private var seed = FormSeed<String>()
 
     @FocusState private var isFocused: Bool
 
@@ -276,17 +300,20 @@ struct CurrentGasPriceEditor: View {
                 }
             }
         }
-        .onAppear(perform: seed)
+        .interactiveDismissDisabled(seed.hasChanges(gasPriceText))
+        .onAppear(perform: fill)
     }
 
     private var placeholder: String { MoneyInput(locale: locale).placeholder }
 
-    private func seed() {
+    /// Fills the field once per presentation, so returning to the sheet never
+    /// puts the stored price back over one being typed.
+    private func fill() {
         let recorded = (try? SettingsService(context: modelContext).existingSettings())??.gasPricePerGallon
+        let initial = recorded.map { MoneyInput(locale: locale).text(for: $0) } ?? ""
+        guard seed.seed(initial) else { return }
         hasRecordedPrice = recorded != nil
-        if let recorded {
-            gasPriceText = MoneyInput(locale: locale).text(for: recorded)
-        }
+        gasPriceText = initial
         isFocused = true
     }
 
