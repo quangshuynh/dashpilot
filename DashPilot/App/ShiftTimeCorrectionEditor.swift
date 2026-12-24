@@ -100,6 +100,9 @@ struct ShiftTimeCorrectionEditor: View {
                 Text(prompt.detail)
             }
         }
+        // A swipe would drop a moved time with no way back. Cancel stays one
+        // tap.
+        .interactiveDismissDisabled(changesAnything)
     }
 
     // MARK: Sections

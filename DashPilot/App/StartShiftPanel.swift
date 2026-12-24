@@ -6,6 +6,13 @@ struct StartShiftPanel: View {
     var compact = false
 
     @Environment(\.locale) private var locale
+    @Environment(\.modelContext) private var modelContext
+
+    /// Ignores the second press of a double tap. The first one starts the
+    /// shift, and a second landing before this panel is replaced would ask to
+    /// start one that is already running, which is refused with an alert the
+    /// driver did nothing to deserve.
+    @State private var tapGuard = RepeatedTapGuard()
 
     // Observed rather than read once, so a driver who changes vehicle in
     // Settings and comes back sees the new one without anything to refresh.
@@ -22,15 +29,17 @@ struct StartShiftPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? DashSpacing.md : DashSpacing.xl) {
-            // The state, said once and quietly: there is nothing running.
+            // The state, said once and quietly: there is nothing running. The
+            // heading of the panel, for a listener moving by headings.
             DashStatusLabel(title: "No shift in progress", symbol: "circle.dashed", tint: .secondary)
+                .accessibilityAddTraits(.isHeader)
 
             // What starting now would record, as the block the button sits
             // under rather than a caption beside it.
             nextVehicleBlock
 
-            Button(action: start) {
-                Text("Start Shift")
+            Button(action: startOnce) {
+                Text(ShiftControl.start.title)
                     .dashFont(.control)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -38,6 +47,7 @@ struct StartShiftPanel: View {
             }
             .dashPrimaryAction()
             .controlSize(.large)
+            .shiftControlAccessibility(.start)
             .accessibilityIdentifier("startShiftButton")
 
             if !compact {
@@ -48,6 +58,21 @@ struct StartShiftPanel: View {
             }
         }
         .padding(.vertical, compact ? 0 : DashSpacing.md)
+    }
+
+    /// Starts the shift once per press, and says so once the store holds it.
+    private func startOnce() {
+        guard tapGuard.admit(.startShift, at: .now) else { return }
+        let wasRunning = isAShiftRunning
+        start()
+        // Read back rather than assumed: a refused start is the alert's to say.
+        if !wasRunning, isAShiftRunning {
+            LifecycleAnnouncement.shiftStarted.post()
+        }
+    }
+
+    private var isAShiftRunning: Bool {
+        (try? ShiftService(context: modelContext).activeShift()) != nil
     }
 
     /// The vehicle the shift about to be started will record.

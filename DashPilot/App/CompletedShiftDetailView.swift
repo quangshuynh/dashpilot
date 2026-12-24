@@ -228,6 +228,7 @@ struct CompletedShiftDetailView: View {
                         systemImage: shift.grossEarnings == nil ? "plus.circle" : "pencil"
                     )
                     .dashFont(.body)
+                    .controlTarget()
                 }
                 .buttonStyle(.borderless)
                 .accessibilityIdentifier("editShiftEarningsButton")
@@ -349,9 +350,9 @@ struct CompletedShiftDetailView: View {
             } label: {
                 Label("Edit Shift Time", systemImage: "clock.arrow.circlepath")
                     .dashFont(.body)
+                    .controlTarget()
             }
             .buttonStyle(.borderless)
-            .frame(minHeight: 44)
             .accessibilityLabel("Edit when this shift started and ended")
             .accessibilityIdentifier("editShiftTimeButton")
             if let duration = shift.completedDuration {
@@ -591,6 +592,7 @@ struct CompletedShiftDetailView: View {
             } label: {
                 Label("Add Missed Pause", systemImage: "plus.circle")
                     .dashFont(.body)
+                    .controlTarget()
             }
             .accessibilityLabel("Add a pause you did not record during the shift")
             .accessibilityIdentifier("addMissedPauseButton")
@@ -884,6 +886,7 @@ struct CompletedShiftDetailView: View {
                     systemImage: shift.fuelAssumptions.hasAny ? "pencil" : "plus.circle"
                 )
                 .dashFont(.body)
+                .controlTarget()
             }
             .accessibilityIdentifier("editFuelAssumptionsButton")
 
@@ -1339,6 +1342,7 @@ struct CompletedShiftDetailView: View {
                 } label: {
                     Label("Correct Grouping", systemImage: "square.stack.3d.up")
                         .dashFont(.body)
+                        .controlTarget()
                 }
                 .accessibilityLabel("Correct which deliveries were accepted together")
                 .accessibilityIdentifier("correctOffersButton")
@@ -1367,6 +1371,7 @@ struct CompletedShiftDetailView: View {
                 isExporting = true
             } label: {
                 Label(ExportScope.shift(shift.id).actionTitle, systemImage: "square.and.arrow.up")
+                    .controlTarget()
             }
             .accessibilityLabel(ExportScope.shift(shift.id).spokenActionLabel)
             .accessibilityIdentifier("exportShiftButton")
@@ -1387,10 +1392,12 @@ struct CompletedShiftDetailView: View {
 
     private var deleteSection: some View {
         Section {
-            Button("Delete Shift", role: .destructive) {
+            Button(role: .destructive) {
                 isConfirmingDeletion = true
+            } label: {
+                Text("Delete Shift")
+                    .controlTarget(alignment: .center)
             }
-            .frame(maxWidth: .infinity)
             .accessibilityIdentifier("deleteShiftButton")
         } footer: {
             Text(deletionWarning)
@@ -1426,8 +1433,14 @@ struct CompletedShiftDetailView: View {
     }
 
     private func delete() {
+        // Read while the shift and its deliveries can still be read.
+        let unsavedEntries = EditorDraftForm.forms(typedAgainst: shift)
         do {
             try ShiftService(context: modelContext).deleteCompletedShift(shift)
+            // An amount typed against this shift or one of its deliveries and
+            // never saved goes with it, so nothing about a deleted shift is
+            // left on the device.
+            EditorDraftStore.shared.discard(unsavedEntries)
             // Before dismissing, not after: the flag is what stops this screen
             // reading a model the store no longer holds while the stack pops.
             isDeleted = true
@@ -2195,6 +2208,20 @@ private enum DeliveryRowAction: String, Identifiable {
     case correctToCancelled = "shiftDetailCorrectToCancelledButton"
 
     var id: String { rawValue }
+}
+
+private extension View {
+    /// The 44 points every control is entitled to, as wide as its row, with the
+    /// whole of that area taking the tap.
+    ///
+    /// Applied to a button's **label**, never to the button: a frame outside a
+    /// button makes it larger on screen without making it any easier to hit,
+    /// and leaves the element VoiceOver and the accessibility audit measure no
+    /// taller than its words.
+    func controlTarget(alignment: Alignment = .leading) -> some View {
+        frame(maxWidth: .infinity, minHeight: 44, alignment: alignment)
+            .contentShape(Rectangle())
+    }
 }
 
 /// What one of those corrections looks like inside its grid cell.

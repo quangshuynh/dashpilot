@@ -30,6 +30,11 @@ struct InsightsView: View {
         guard case .loaded(let snapshot) = loader.state else { return nil }
         return snapshot.insights?.showing(window)
     }
+    /// No completed shift anywhere in the store, as the last load read it.
+    private var isFirstRun: Bool {
+        guard case .loaded(let snapshot) = loader.state else { return false }
+        return !snapshot.hasAnyCompletedShift
+    }
     private var selected: InsightsWeek? {
         series?.weeks.first { $0.period == selectedPeriod }
     }
@@ -67,6 +72,7 @@ struct InsightsView: View {
         .onAppear { now = .now }
         .onChange(of: scenePhase) { _, phase in if phase == .active { now = .now } }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = .now; retryRevision += 1 }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in now = .now }
     }
 
     private func rangeSection(_ window: InsightsWindow) -> some View {
@@ -86,7 +92,7 @@ struct InsightsView: View {
                 Button {
                     navigation.showEarlierWeeks(asOf: now, calendar: calendar)
                 } label: { navigationLabel("Earlier Weeks", symbol: "chevron.left") }
-                .accessibilityLabel("Earlier weeks")
+                .accessibilityLabel("Earlier Weeks")
                 .accessibilityHint("Shows the eight weeks before these")
                 .accessibilityIdentifier("insightsEarlierWeeks")
             } trailing: {
@@ -149,7 +155,10 @@ struct InsightsView: View {
                     }
                     .accessibilityIdentifier("insightsReportLink")
                 } else {
-                    DashNotice(title: "No records in these weeks", message: "Completed shifts and dated expenses appear here when you record them. Explore earlier weeks or return to Money to add an expense.", symbol: "chart.bar")
+                    let firstRun = FirstRunGuidance.notice(for: .insights)
+                    DashNotice(title: isFirstRun ? firstRun.title : "No records in these weeks",
+                               message: isFirstRun ? firstRun.message : "Completed shifts and dated expenses appear here when you record them. Explore earlier weeks or return to Money to add an expense.",
+                               symbol: "chart.bar")
                         .accessibilityIdentifier("insightsEmpty")
                 }
             } else if loader.state != .failed {
@@ -363,13 +372,19 @@ struct InsightsView: View {
     }
 
     @ViewBuilder private func comparisonSection(_ week: InsightsWeek) -> some View {
-        if let comparison = week.comparison(asOf: now, calendar: calendar) {
+        if let comparison = week.comparison(asOf: now, calendar: calendar),
+           comparison.current.hasAnyRecords || comparison.previousHasRecords {
             Section {
                 Text("Selected week compared with \(week.previous.period.rangeStatement(calendar: calendar, locale: locale))")
                     .dashFont(.emphasis)
                 if let note = comparison.inProgressStatement { Text(note).dashFont(.body) }
                 if let note = comparison.previousEmptyStatement { Text(note).dashFont(.body) }
-                FinancialComparisonRows(comparison: comparison)
+                // As in Money: against a week with nothing recorded every row
+                // would read "compared with Not recorded", so the statement
+                // above says it once instead.
+                if comparison.previousHasRecords {
+                    FinancialComparisonRows(comparison: comparison)
+                }
             } header: { Text("Previous week") } footer: {
                 Text("Differences describe entered records. Coverage can change after corrections. Recorded expenses have no known completeness, so no expense percentage is shown.")
             }

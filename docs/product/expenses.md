@@ -28,11 +28,14 @@ important:
    gross per recorded mile, the amount recorded on deliveries and the additional tips inside it.
    These need deliveries and routes, so a second read fills them while the summary is already
    visible. Delivery amounts and tips are independent of shift gross and are never added to it.
+   **Work Patterns** at the end of the section groups the same period's shifts by weekday and start
+   time and shows delivery durations; see [Work patterns](work-patterns.md).
 3. **By day.** A chart of recorded gross beside recorded expenses for each day so far, then every
    day that holds a completed shift or an expense, newest first. Expense-only days are listed.
    Ranges longer than 31 days are divided into Monday-Sunday weeks, and ranges longer than 186
-   days into months, each clipped to the selected range. Each row opens that day's (or week's)
-   full report. The slices are built by the same calculator from the same records as the summary,
+   days into months, each clipped to the selected range. Weekly bars always run Monday to Sunday,
+   whatever the device's first weekday, and the axis labels each slice once. Each row opens that
+   day's (or week's) full report. The slices are built by the same calculator from the same records as the summary,
    so they always add back up to it.
 4. **Expenses.** Recorded expenses by category, in category order with a proportional bar; tapping
    a category filters the list, and tapping it again shows every category; the breakdown stays in
@@ -43,6 +46,12 @@ important:
 5. **Compared with the previous period.** Gross, working time, gross per working hour and recorded
    expenses beside the preceding equivalent period (the week, month or equal-length range before).
    No percentage is shown while the selected period is in progress.
+
+Before any shift has been completed or any expense added, Money says that no completed shift exists
+yet and what will appear here once one does, instead of a grid of unavailable figures. A period
+with expenses but no completed shift says `No completed shifts in this week` (or month, or range)
+under recorded gross rather than `0 of 0`. Saving a record or returning to the app refreshes the
+figures in place: the ones on screen stay until the new ones arrive, so nothing flashes empty.
 
 Missing amounts are never drawn as zero: a day with no recorded amount leaves a gap, a recorded
 `$0.00` is marked with a dot and a day whose shifts only partly recorded earnings is marked with a
@@ -68,7 +77,7 @@ after recorded expenses. `Estimated net after fuel` with its per-working-hour an
 rates follows, each over its own paired subset of shifts. The estimates use the same delivery and
 route read as the time and distance section. See [Estimated fuel and net](estimated-fuel.md#in-the-money-workspace).
 
-![Fuel category filtering and the separate partial-route fuel estimate](../images/screenshots/money-filter-fuel.png){ width="260" }
+![Fuel and estimated net: recorded fuel purchases kept apart from the partial-route fuel estimate and the estimated net after fuel](../images/screenshots/money-filter-fuel.png){ width="260" }
 
 All Recorded Expenses opens the full ledger. Period Summaries starts on Money's selected week and
 provides days, weeks, months, custom ranges, comparisons and explicit JSON/CSV export. No expense
@@ -277,7 +286,13 @@ Expenses appear in the selected Money week; **Money > All Recorded Expenses** op
 date, not a shift or delivery; there is still one ledger and one editor. Settings is available from
 the toolbar on each workspace root.
 
-- **Adding is a draft.** Nothing is written until Save; Cancel writes nothing.
+- **Nothing is written until Save.** Cancel writes nothing, and Save writes once: a second tap
+  while the sheet closes adds no second expense.
+- **What was typed is not lost.** A form holding changes cannot be swiped away, only cancelled, and
+  if the app is closed before Save, the entry is kept on the device and offered back the next time
+  that form opens, with the date it showed. It is not an expense until it is saved, and nothing
+  counts or exports it. See [Unsaved entries](unsaved-entries.md) for when it is discarded
+  instead.
 - **Editing replaces every fact at once**, so a refused edit leaves the record
   exactly as it was.
 - **Deleting asks once for confirmation and removes only that record.** Nothing else in the app changes, and

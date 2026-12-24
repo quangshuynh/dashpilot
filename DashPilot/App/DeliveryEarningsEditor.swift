@@ -17,10 +17,16 @@ import SwiftUI
 /// shared sentences for a page of parameters, and make the shift's flow harder
 /// to read in order to describe both.
 ///
-/// Editing is a **draft**. The typed text is view state; the store is written
-/// once, when the driver taps Save or Remove. Cancelling — or dismissing the
-/// sheet — leaves the recorded amount exactly as it was, and nothing is written
-/// per keystroke.
+/// The store is written once, when the driver taps Save or Remove. Cancel
+/// leaves the recorded amount exactly as it was.
+///
+/// What the driver types is also kept as an ``EditorDraft`` outside the store,
+/// shared with ``DeliveryEarningsConfirmation`` because both record the same
+/// fact. An amount lost to the app being closed is offered back the next time
+/// this form opens for the same delivery, unless it is more than seven days old
+/// or the delivery's recorded amount has changed since. It counts toward
+/// nothing until it is saved, and a swipe down cannot dismiss the sheet while
+/// it holds an unsaved change.
 ///
 /// ## Where the expected amount fits
 ///
@@ -43,10 +49,14 @@ struct DeliveryEarningsEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
-    /// The draft. Seeded from the stored amount, and never read by anything
-    /// but ``save()``.
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// The typed amount. Seeded once from the stored amount, the expectation or
+    /// a kept draft, and never read by anything but ``save()`` and the draft.
     @State private var text = ""
     @State private var message: String?
+    @State private var drafts = EditorDraftKeeper()
+    @State private var isConfirmingRemoveExpected = false
     @FocusState private var isAmountFocused: Bool
 
     private var delivery: Delivery { numbered.delivery }
@@ -56,6 +66,14 @@ struct DeliveryEarningsEditor: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let restored = drafts.restored {
+                    RestoredDraftNotice(
+                        draft: restored,
+                        discardHint: "Puts back what is saved for \(numbered.title).",
+                        discard: discardRestored
+                    )
+                }
+
                 // Above the field, stated and not editable, exactly as
                 // ``DeliveryEarningsConfirmation`` states it: the driver has to
                 // be able to see which figure is the reference and which one
@@ -71,7 +89,10 @@ struct DeliveryEarningsEditor: View {
                         .accessibilityLabel(spokenExpectedLabel(expected))
                         .accessibilityIdentifier("deliveryEarningsExpectedAmount")
 
-                        Button("Remove Expected Pay", role: .destructive, action: removeExpected)
+                        // Asks first: the expectation was typed while the
+                        // delivery was in progress, and once it has finished
+                        // nothing can enter it again.
+                        Button("Remove Expected Pay", role: .destructive) { isConfirmingRemoveExpected = true }
                             .dashFont(.body)
                             .accessibilityIdentifier("removeDeliveryExpectedEarningsButton")
                             .accessibilityLabel(numbered.spokenRemoveExpectedEarningsLabel)
@@ -167,7 +188,7 @@ struct DeliveryEarningsEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", role: .cancel) { dismiss() }
+                    Button("Cancel", role: .cancel, action: cancel)
                         .accessibilityIdentifier("cancelDeliveryEarningsButton")
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -176,26 +197,74 @@ struct DeliveryEarningsEditor: View {
                 }
             }
         }
-        .onAppear {
-            // A recorded amount wins: it is what this editor is for. Failing
-            // that, the field is **seeded** from the expectation, which saves a
-            // driver retyping a figure the app is already holding.
-            //
-            // Seeding is not recording. Nothing is written until Save is
-            // pressed, the expected figure is stated above the field so the
-            // number in it is not mistaken for something already stored, and
-            // what gets recorded is whatever the field says at that moment
-            // rather than the expectation it started from.
-            if let earnings = delivery.grossEarnings {
-                text = MoneyInput(locale: locale).text(for: earnings)
-            } else if let expected = delivery.expectedEarnings {
-                text = MoneyInput(locale: locale).text(for: expected)
-            }
-            isAmountFocused = true
+        // A swipe would lose the typed amount with no way back. Cancel stays
+        // one tap.
+        .interactiveDismissDisabled(drafts.hasChanges(.amount(text)))
+        // The question a running delivery's Remove Expected Pay asks, in an
+        // alert for the same reason: a dialog can become a popover, where iOS
+        // drops its explicit way back. That way back is named for what it
+        // keeps, because beside a delivery `Cancel` could read as cancelling it.
+        .alert(numbered.removeExpectedEarningsQuestion, isPresented: $isConfirmingRemoveExpected) {
+            Button("Remove Expected Pay", role: .destructive, action: removeExpected)
+                .accessibilityIdentifier("confirmRemoveDeliveryExpectedEarningsButton")
+            Button("Keep Expected Pay", role: .cancel) {}
+                .accessibilityIdentifier("keepDeliveryExpectedEarningsButton")
+        } message: {
+            Text(removeExpectedStatement)
+        }
+        .onAppear(perform: seed)
+        .onChange(of: text) { _, text in drafts.keep(.amount(text)) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { drafts.keep(.amount(text)) }
         }
     }
 
     private var placeholder: String { MoneyInput(locale: locale).placeholder }
+
+    /// Fills the field once per presentation.
+    ///
+    /// A recorded amount wins: it is what this editor is for. Failing that, the
+    /// field is **seeded** from the expectation, which saves a driver retyping a
+    /// figure the app is already holding. A kept draft wins over both, because
+    /// it is what the driver typed last; an empty one stays empty and is never
+    /// shown as zero.
+    ///
+    /// Seeding is not recording. Nothing is written until Save is pressed, the
+    /// expected figure is stated above the field so the number in it is not
+    /// mistaken for something already stored, and what gets recorded is
+    /// whatever the field says at that moment rather than the expectation it
+    /// started from.
+    private func seed() {
+        let input = MoneyInput(locale: locale)
+        let seeded = (delivery.grossEarnings ?? delivery.expectedEarnings).map { input.text(for: $0) } ?? ""
+        guard let opening = drafts.open(
+            .deliveryPay(delivery.id),
+            baseline: EditorDraftBaseline(earningsOf: delivery),
+            initialFields: .amount(seeded)
+        ) else { return }
+        text = opening.amountText
+        isAmountFocused = true
+    }
+
+    private func discardRestored() {
+        guard let initial = drafts.discardRestored() else { return }
+        message = nil
+        text = initial.amountText
+    }
+
+    private func cancel() {
+        drafts.finish()
+        dismiss()
+    }
+
+    /// What the confirmation says is about to go, and what is not.
+    private var removeExpectedStatement: String {
+        guard let expected = delivery.expectedEarnings else {
+            return "The amount you expected is removed. Gross earnings are not changed."
+        }
+        return "The \(expected.formatted(locale: locale)) you expected \(numbered.title) to pay is removed. "
+            + "Gross earnings are not changed."
+    }
 
     /// What the amount being typed is, said in the terms of what the delivery
     /// already carries.
@@ -242,6 +311,7 @@ struct DeliveryEarningsEditor: View {
         do {
             let earnings = try MoneyInput(locale: locale).amount(from: text)
             try DeliveryService(context: modelContext).setGrossEarnings(earnings, on: delivery)
+            drafts.finish()
             dismiss()
         } catch {
             // The sheet stays open with the text the driver typed: an amount
@@ -257,6 +327,7 @@ struct DeliveryEarningsEditor: View {
     private func remove() {
         do {
             try DeliveryService(context: modelContext).clearGrossEarnings(on: delivery)
+            drafts.finish()
             dismiss()
         } catch {
             message = (error as? any LocalizedError)?.errorDescription

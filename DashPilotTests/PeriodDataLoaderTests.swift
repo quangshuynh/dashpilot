@@ -49,6 +49,39 @@ struct PeriodDataLoaderTests {
         #expect(withExpense.overview.earnings == nil)
     }
 
+    @Test("A first run is told apart from an empty period by any completed shift, in every kind of load")
+    func firstRunIsAnyCompletedShiftAnywhere() async throws {
+        let container = container
+        let window = try #require(InsightsWindow(endingAt: period.start.addingTimeInterval(3_600), calendar: .current))
+        let insightsRequest = PeriodLoadRequest(period: window.fetchPeriod, insightsWindow: window)
+        func loadInsights() async throws -> PeriodDataSnapshot {
+            try await Task.detached { try PeriodDataLoader.load(insightsRequest, in: container) }.value
+        }
+
+        let empty = try await load(details: true)
+        #expect(!empty.hasAnyCompletedShift)
+        let emptyInsights = try await loadInsights()
+        #expect(!emptyInsights.hasAnyCompletedShift)
+
+        // An expense and a running shift are records, but no shift has ended.
+        context.insert(try Expense(occurredAt: period.start, amount: Money(amount: 12), category: .fuel))
+        context.insert(Shift(startedAt: period.start.addingTimeInterval(600)))
+        try context.save()
+        let running = try await load()
+        #expect(!running.hasAnyCompletedShift)
+
+        // A completed shift long before the period still ends the first run.
+        let earlier = Shift(startedAt: period.start.addingTimeInterval(-90 * 86_400))
+        context.insert(earlier)
+        try earlier.end(at: earlier.startedAt.addingTimeInterval(3_600))
+        try context.save()
+        let elsewhere = try await load()
+        #expect(elsewhere.overview.completedShiftCount == 0, "The period itself is still empty")
+        #expect(elsewhere.hasAnyCompletedShift)
+        let elsewhereInsights = try await loadInsights()
+        #expect(elsewhereInsights.hasAnyCompletedShift)
+    }
+
     @Test func overviewMatchesAuthoritativeFullSummaryWithPartialCoverageAndTargets() async throws {
         try shift(earnings: 60, target: 25)
         try shift(offset: 7200, duration: 7200, earnings: 0, target: 20)
@@ -156,9 +189,40 @@ struct PeriodDataLoaderTests {
         cancelled.cancel()
         await secondGate.release()
         await cancelled.value
-        #expect(store.state == .loading)
+        #expect(store.state == .loaded(new), "A cancelled refresh leaves the last figures for the same request")
         await store.load(key: .init(request: key.request, revision: 3)) { new }
         #expect(store.state == .loaded(new))
+    }
+
+    @Test("A refresh keeps the figures on screen until new ones arrive; another period never shows them")
+    func refreshKeepsShownFiguresButNeverAcrossPeriods() async throws {
+        let old = try await load()
+        try shift(earnings: 50)
+        try context.save()
+        let new = try await load()
+        let store = PeriodLoadStore()
+        let request = PeriodLoadRequest(period: period)
+        await store.load(key: .init(request: request)) { old }
+        let gate = LoadGate()
+        let refresh = Task { await store.load(key: .init(request: request, revision: 1)) { await gate.wait(); return new } }
+        await gate.awaitStarted()
+        #expect(store.state == .loaded(old), "Saving or returning to the app does not blank the figures")
+        await gate.release()
+        await refresh.value
+        #expect(store.state == .loaded(new))
+
+        let other = try #require(period.precedingEquivalent(using: Calendar(identifier: .gregorian)))
+        let otherGate = LoadGate()
+        let switching = Task { await store.load(key: .init(request: PeriodLoadRequest(period: other))) { await otherGate.wait(); return old } }
+        await otherGate.awaitStarted()
+        #expect(store.state == .loading, "Another period's figures are never shown while it loads")
+        await otherGate.release()
+        await switching.value
+
+        let failing = PeriodLoadRequest(period: period)
+        await store.load(key: .init(request: failing, revision: 5)) { new }
+        await store.load(key: .init(request: failing, revision: 6)) { throw SyntheticFailure.read }
+        #expect(store.state == .failed, "A failed refresh says so rather than keeping figures it could not confirm")
     }
 
     @Test func pausesAndPartialRoutesKeepTheSameFinancialFacts() async throws {

@@ -12,10 +12,12 @@ struct PeriodSummaryView: View {
 
     @State private var unit: ReportingPeriodUnit = .day
 
-    /// A moment inside the selected calendar period. Stepping moves this to the
-    /// neighbouring period's start, so the selection survives a 23- or 25-hour
-    /// day, and a 28- or 31-day month, without any arithmetic on seconds here.
-    @State private var anchor = Date.now
+    /// A day inside the selected calendar period. Stepping moves this to the
+    /// neighbouring period's first day, so the selection survives a 23- or
+    /// 25-hour day, and a 28- or 31-day month, without any arithmetic on seconds
+    /// here. A day rather than an instant, so a time zone change cannot move
+    /// the period on screen to the day or week before.
+    @State private var anchorDay = CalendarDay(.now, calendar: .autoupdatingCurrent)
 
     /// What "now" is, for naming the period and for refusing a selection in the
     /// future.
@@ -40,9 +42,12 @@ struct PeriodSummaryView: View {
     /// Held here rather than in the sheet so switching to Day and back returns
     /// to the range the driver chose. Deliberately not persisted: a saved report
     /// is a feature with its own questions — naming, staleness, migration — and
-    /// this interval does not answer them.
-    @State private var customStart = Date.now
-    @State private var customEnd = Date.now
+    /// this interval does not answer them. Days rather than instants, as for
+    /// ``anchorDay``.
+    @State private var customDays: ClosedRange<CalendarDay> = {
+        let today = CalendarDay(.now, calendar: .autoupdatingCurrent)
+        return today...today
+    }()
 
     /// Whether the range selector is open.
     @State private var isChoosingRange = false
@@ -66,11 +71,15 @@ struct PeriodSummaryView: View {
 
     init(initialPeriod: ReportingPeriod? = nil) {
         _unit = State(initialValue: initialPeriod?.unit ?? .day)
-        _anchor = State(initialValue: initialPeriod.map { $0.contains(.now) ? .now : $0.start } ?? .now)
+        // The screen reads the system calendar, which the environment never
+        // overrides, so its days are the ones the caller's period was built in.
+        let calendar = Calendar.autoupdatingCurrent
+        _anchorDay = State(initialValue: CalendarDay(initialPeriod.map { $0.contains(.now) ? .now : $0.start } ?? .now,
+                                                     calendar: calendar))
         // A range chosen elsewhere opens with its own dates, not this week so far.
         if let initialPeriod, initialPeriod.unit == .custom {
-            _customStart = State(initialValue: initialPeriod.start)
-            _customEnd = State(initialValue: initialPeriod.lastInstant)
+            _customDays = State(initialValue: CalendarDay(initialPeriod.start, calendar: calendar)
+                ... CalendarDay(initialPeriod.lastInstant, calendar: calendar))
             _hasSeededCustomRange = State(initialValue: true)
         }
     }
@@ -160,6 +169,10 @@ struct PeriodSummaryView: View {
             // rename the period they are mid-way through reading.
             if phase == .active { now = .now }
         }
+        // Midnight and a new time zone can both change which period is the
+        // current one while the screen stays open, as they can on Money.
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = .now }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in now = .now }
         // On the list rather than on the section that presents it: the sections
         // are rebuilt whenever the routes are re-measured, and a sheet attached
         // to one that briefly disappears goes with it.
@@ -170,12 +183,11 @@ struct PeriodSummaryView: View {
         }
         .sheet(isPresented: $isChoosingRange) {
             CustomRangeSheet(
-                start: customStart,
-                end: customEnd,
+                start: customDays.lowerBound.midday(in: calendar) ?? now,
+                end: customDays.upperBound.midday(in: calendar) ?? now,
                 latestSelectableDay: now
             ) { start, end in
-                customStart = start
-                customEnd = end
+                customDays = CalendarDay(start, calendar: calendar)...CalendarDay(end, calendar: calendar)
             }
         }
     }
@@ -302,7 +314,7 @@ struct PeriodSummaryView: View {
         destination: ReportingPeriod?
     ) -> some View {
         Button {
-            if let destination { anchor = destination.start }
+            if let destination { anchorDay = CalendarDay(destination.start, calendar: calendar) }
         } label: {
             Image(systemName: systemImage)
                 .font(.title3)
@@ -322,8 +334,18 @@ struct PeriodSummaryView: View {
         Section {
             // Deliberately not a grid of zeroes. A week nobody drove is a week
             // with no records, not a week of no earnings and no miles.
-            DashNotice(title: metrics.emptyStatement, symbol: "calendar")
-                .accessibilityIdentifier("periodEmptyState")
+            if isFirstRun, metrics.expenses.recordCount == 0 {
+                let notice = FirstRunGuidance.notice(for: .periodSummary)
+                DashNotice(title: notice.title, message: notice.message, symbol: "calendar")
+                    .accessibilityIdentifier("periodEmptyState")
+            } else {
+                // Expenses dated in the period are listed below, so only an
+                // entirely empty period suggests looking elsewhere.
+                DashNotice(title: metrics.emptyStatement,
+                           message: metrics.expenses.recordCount == 0 ? FirstRunGuidance.otherPeriodSuggestion : nil,
+                           symbol: "calendar")
+                    .accessibilityIdentifier("periodEmptyState")
+            }
         }
     }
 
@@ -953,9 +975,11 @@ struct PeriodSummaryView: View {
     /// keeps every metric rule identical across them.
     private var period: ReportingPeriod? {
         if unit == .custom {
-            return ReportingPeriod(from: customStart, through: customEnd, calendar: calendar)
+            guard let first = customDays.lowerBound.midday(in: calendar),
+                  let last = customDays.upperBound.midday(in: calendar) else { return nil }
+            return ReportingPeriod(from: first, through: last, calendar: calendar)
         }
-        return ReportingPeriod(unit: unit, containing: anchor, calendar: calendar)
+        return anchorDay.midday(in: calendar).flatMap { ReportingPeriod(unit: unit, containing: $0, calendar: calendar) }
     }
 
     /// Starts the custom range at **this week so far**: the first day of the
@@ -972,8 +996,8 @@ struct PeriodSummaryView: View {
     private func seedCustomRangeIfNeeded() {
         guard !hasSeededCustomRange else { return }
         hasSeededCustomRange = true
-        customEnd = now
-        customStart = ReportingPeriod(unit: .week, containing: now, calendar: calendar)?.start ?? now
+        let weekStart = ReportingPeriod(unit: .week, containing: now, calendar: calendar)?.start ?? now
+        customDays = CalendarDay(weekStart, calendar: calendar)...CalendarDay(now, calendar: calendar)
     }
 
     private var isCurrent: Bool {
@@ -1006,6 +1030,12 @@ struct PeriodSummaryView: View {
     private var metrics: PeriodMetrics? {
         guard case .loaded(let snapshot) = loader.state, snapshot.current?.period == period else { return nil }
         return snapshot.current
+    }
+
+    /// No completed shift anywhere in the store, as the last load read it.
+    private var isFirstRun: Bool {
+        guard case .loaded(let snapshot) = loader.state else { return false }
+        return !snapshot.hasAnyCompletedShift
     }
 
     private var comparison: PeriodComparison? {

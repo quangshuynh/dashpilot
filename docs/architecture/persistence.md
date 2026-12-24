@@ -1,7 +1,9 @@
 # Persistence
 
 SwiftData holds the work records. There is no defaults-backed copy of shift data and no remote
-database. The onboarding completion version uses app-local UserDefaults. Explicit
+database. The onboarding completion version uses app-local UserDefaults, and so do
+[unsaved entries](../product/unsaved-entries.md), which are not records (see
+[below](#unsaved-entries-are-not-records)). Explicit
 [file exports](../product/history-export.md) are separate from persistence and cannot be imported.
 
 ## Container construction
@@ -210,6 +212,30 @@ The amount is a `Decimal` for the reason a shift's is, and it is **required**: a
 amount is not a record of anything. A recorded `0.00` is still a recorded amount. The category is
 stored as a plain string rather than as the enum, so a stored word a build cannot name reads as
 `other` rather than failing a fetch, which is the same reason `PickupPlace` stores plain strings.
+
+## Unsaved entries are not records
+
+What a driver typed into a money form and did not save is kept outside the store, as
+[unsaved entries](../product/unsaved-entries.md). `EditorDraftStore` writes them as JSON under one
+`UserDefaults` key, `editorDrafts.v1`, one entry per form and record: a new expense, an expense being
+corrected, a shift's earnings and a delivery's pay.
+
+They stay out of SwiftData deliberately. A row in the store is something a fetch can return, and
+every figure, summary, export and system action is a fetch; an entry kept beside the store can only
+be read by the form that kept it. Keeping them out also leaves the schema untouched, so no version
+was added for them.
+
+An entry stores the fields as typed (an amount is its text, so an empty field stays empty and never
+becomes zero), the record's saved values when typing began, and when it was started and last changed.
+It is offered back only while those saved values are still the record's and it is at most seven days
+old; otherwise it is discarded rather than applied. `EditorDraftRecords` answers whether a record
+still exists and what it holds now, and the app sweeps entries that fail either test once at launch.
+Deleting a shift, or an expense, discards the entries typed against it in the same action.
+
+A debug build launched over a throwaway store (any `LaunchArgument.throwawayStoreArguments` value),
+which is how every UI journey launches, keeps entries in a separate suite, emptied at launch unless
+`-dashpilot-keep-test-drafts` is also passed. Any other launch uses the standard suite.
+`UserDefaults` are included in device backups, so entries are too.
 
 ## Delivery state is not a column
 

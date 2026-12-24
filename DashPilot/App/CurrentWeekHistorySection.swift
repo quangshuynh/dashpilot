@@ -196,12 +196,9 @@ struct CurrentWeekHistorySection: View {
             )
             .accessibilityIdentifier("emptyCurrentWeekNotice")
         } else if otherShiftCount == 0 {
-            DashNotice(
-                title: "No completed shifts yet",
-                message: "A shift appears here once you end it.",
-                symbol: "clock"
-            )
-            .accessibilityIdentifier("emptyHistoryNotice")
+            let notice = FirstRunGuidance.notice(for: .history)
+            DashNotice(title: notice.title, message: notice.message, symbol: "clock")
+                .accessibilityIdentifier("emptyHistoryNotice")
         }
     }
 

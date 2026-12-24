@@ -16,7 +16,9 @@ struct MoneySummarySection: View {
         Section {
             DashMetric(value: metrics.recordedGrossEarnings?.formatted(locale: locale) ?? "Earnings not recorded",
                        label: "Recorded gross earnings",
-                       detail: "Based on \(metrics.earningsCoverage.statement(noun: "completed shift"))",
+                       detail: metrics.completedShiftCount == 0
+                           ? "No completed shifts in this \(noun)"
+                           : "Based on \(metrics.earningsCoverage.statement(noun: "completed shift"))",
                        isFigure: metrics.recordedGrossEarnings != nil, emphasis: .financial, keepsFigureTogether: true)
                 .padding(.vertical, DashSpacing.md)
                 .listRowBackground(ShiftActivityPalette.cloud)
@@ -381,6 +383,20 @@ struct MoneyActivitySection: View {
         }
     }
 
+    /// The calendar the bars are drawn in. Weekly bars span the same Monday to
+    /// Sunday weeks as the slices they stand for, whatever the device's first
+    /// weekday; Swift Charts would otherwise group them by its own calendar.
+    private var chartCalendar: Calendar {
+        activity.granularity == .week ? ReportingPeriod.weekCalendar(calendar) : calendar
+    }
+
+    /// One axis mark per slice start, thinned to at most six. Automatic marks
+    /// could fall twice inside one day early in a week and label it twice.
+    private func axisDates(_ buckets: [MoneyActivityBucket]) -> [Date] {
+        let stride = max(1, Int((Double(buckets.count) / 6).rounded(.up)))
+        return buckets.enumerated().compactMap { $0.offset.isMultiple(of: stride) ? $0.element.period.start : nil }
+    }
+
     private var axisFormat: Date.FormatStyle {
         let base = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
         return activity.granularity == .month ? base.month(.abbreviated) : base.month(.abbreviated).day()
@@ -397,13 +413,13 @@ struct MoneyActivitySection: View {
                 ForEach(buckets) { bucket in
                     let label = bucket.period.rangeStatement(calendar: calendar, locale: locale)
                     if let gross = bucket.metrics.recordedGrossEarnings {
-                        BarMark(x: .value("Date", bucket.period.start, unit: chartUnit), y: .value("Amount", chartValue(gross)))
+                        BarMark(x: .value("Date", bucket.period.start, unit: chartUnit, calendar: chartCalendar), y: .value("Amount", chartValue(gross)))
                             .foregroundStyle(by: .value("Series", Self.grossSeries))
                             .position(by: .value("Series", Self.grossSeries))
                             .accessibilityLabel("\(label), recorded gross")
                             .accessibilityValue("\(gross.formatted(locale: locale)), \(bucket.metrics.earningsCoverage.spokenStatement())")
                         if gross.isZero || !bucket.metrics.earningsCoverage.isComplete {
-                            PointMark(x: .value("Date", bucket.period.start, unit: chartUnit), y: .value("Amount", chartValue(gross)))
+                            PointMark(x: .value("Date", bucket.period.start, unit: chartUnit, calendar: chartCalendar), y: .value("Amount", chartValue(gross)))
                                 .symbol(gross.isZero ? BasicChartSymbolShape.circle : BasicChartSymbolShape.triangle)
                                 .foregroundStyle(by: .value("Series", Self.grossSeries))
                                 .position(by: .value("Series", Self.grossSeries))
@@ -411,13 +427,13 @@ struct MoneyActivitySection: View {
                         }
                     }
                     if let expenses = bucket.metrics.expenses.recordedTotal {
-                        BarMark(x: .value("Date", bucket.period.start, unit: chartUnit), y: .value("Amount", chartValue(expenses)))
+                        BarMark(x: .value("Date", bucket.period.start, unit: chartUnit, calendar: chartCalendar), y: .value("Amount", chartValue(expenses)))
                             .foregroundStyle(by: .value("Series", Self.expenseSeries))
                             .position(by: .value("Series", Self.expenseSeries))
                             .accessibilityLabel("\(label), recorded expenses")
                             .accessibilityValue(expenses.formatted(locale: locale))
                         if expenses.isZero {
-                            PointMark(x: .value("Date", bucket.period.start, unit: chartUnit), y: .value("Amount", 0))
+                            PointMark(x: .value("Date", bucket.period.start, unit: chartUnit, calendar: chartCalendar), y: .value("Amount", 0))
                                 .symbol(BasicChartSymbolShape.circle)
                                 .foregroundStyle(by: .value("Series", Self.expenseSeries))
                                 .position(by: .value("Series", Self.expenseSeries))
@@ -446,7 +462,7 @@ struct MoneyActivitySection: View {
                 }
             }
             .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+                AxisMarks(values: axisDates(buckets)) { _ in
                     AxisGridLine()
                     AxisValueLabel(format: axisFormat, collisionResolution: .greedy).foregroundStyle(.primary)
                 }

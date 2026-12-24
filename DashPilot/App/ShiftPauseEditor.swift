@@ -95,6 +95,9 @@ struct ShiftPauseEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: save)
                         .disabled(refusal != nil)
+                        // Dimmed with the reason a listener can hear, the
+                        // sentence printed under the times.
+                        .accessibilityHint(refusalSentence.map(UnavailableControlHint.saveRefused) ?? "")
                         .accessibilityLabel(saveLabel)
                         .accessibilityIdentifier("shiftPauseEditorSaveButton")
                 }
@@ -140,9 +143,7 @@ struct ShiftPauseEditor: View {
     @ViewBuilder
     private var consequenceSection: some View {
         Section {
-            if let refusal {
-                let sentence = ShiftPauseCorrectionError.invalidCorrection(refusal).errorDescription
-                    ?? "Those times cannot be recorded as a pause."
+            if let sentence = refusalSentence {
                 DashValidationMessage(message: sentence, identifier: "shiftPauseEditorRefusal")
             } else {
                 VStack(alignment: .leading, spacing: DashSpacing.sm) {
@@ -249,6 +250,15 @@ struct ShiftPauseEditor: View {
     }
 
     // MARK: Writing
+
+    /// The refusal in the domain's own words, or `nil` while the times can be
+    /// saved: printed under the times and heard as Save's hint.
+    private var refusalSentence: String? {
+        refusal.map { refusal in
+            ShiftPauseCorrectionError.invalidCorrection(refusal).errorDescription
+                ?? "Those times cannot be recorded as a pause."
+        }
+    }
 
     /// Why the current draft would be refused, or `nil` if it would be accepted.
     ///

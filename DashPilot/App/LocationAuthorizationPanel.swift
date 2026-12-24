@@ -115,7 +115,7 @@ struct LocationAuthorizationPanel: View {
     private var explanation: String {
         switch authorization.condition {
         case .notDetermined:
-            "DashPilot needs your permission before it can record where you drive during a shift. It asks for location while in use, not for always."
+            "DashPilot needs your permission before it can record where you drive during a shift. It asks for location while in use, not for always. Shifts, deliveries and earnings can be recorded without it; only routes and recorded mileage need it."
         case .denied:
             "Location access is off for DashPilot, so it cannot record your route during a shift. You can turn it back on in Settings."
         case .restricted:

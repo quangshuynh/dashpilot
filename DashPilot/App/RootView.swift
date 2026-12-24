@@ -212,6 +212,15 @@ struct RootView: View {
             // launch so the app never holds a copy of a driver's history
             // they did not ask it to keep.
             ShiftExportService(context: modelContext).purgeTemporaryExports()
+            // Unsaved entries that can no longer be offered back (more than
+            // seven days old, or typed against a record that has since been
+            // deleted or changed) are forgotten once per launch, so none
+            // outlives what it was typed for. Reaching the draft store here
+            // is also what empties a throwaway launch's suite before any form
+            // can read it. Nothing else at launch reads a draft.
+            EditorDraftStore.shared.discardUnusable(asOf: .now) { form in
+                EditorDraftRecords.state(of: form, in: modelContext)
+            }
         }
         // Restarted whenever the week on screen changes, which is what makes
         // one sleep enough: the task for the week that has just begun is

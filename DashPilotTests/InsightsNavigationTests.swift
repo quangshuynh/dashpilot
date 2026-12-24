@@ -205,6 +205,29 @@ struct InsightsNavigationTests {
         #expect(series.showing(window(navigation)) == nil, "A late result for the old window cannot replace the new one")
     }
 
+    // MARK: Time zones
+
+    @Test("A browsed week and window keep their dates when the time zone changes")
+    func browsedWeekSurvivesTimeZoneChange() throws {
+        var navigation = InsightsNavigation(initialPeriod: nil, asOf: now)
+        navigation.selectPrevious(asOf: now, calendar: calendar)
+        navigation.showEarlierWeeks(asOf: now, calendar: calendar)
+        let chosen = try #require(selected(navigation))
+        let chosenDays = calendar.dateComponents([.month, .day], from: chosen.start)
+        for identifier in ["America/Los_Angeles", "Asia/Tokyo", "Pacific/Kiritimati", "Pacific/Pago_Pago"] {
+            var zone = calendar
+            zone.timeZone = try #require(TimeZone(identifier: identifier))
+            let week = try #require(navigation.selectedPeriod(asOf: now, calendar: zone))
+            #expect(zone.dateComponents([.month, .day], from: week.start) == chosenDays, "\(identifier)")
+            #expect(navigation.window(asOf: now, calendar: zone)?.weeks.last == week, "\(identifier)")
+        }
+        let opened = InsightsNavigation(initialPeriod: chosen, asOf: now)
+        var pacific = calendar
+        pacific.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        let reopened = try #require(opened.selectedPeriod(asOf: now, calendar: pacific))
+        #expect(pacific.dateComponents([.month, .day], from: reopened.start) == chosenDays)
+    }
+
     // MARK: Axis labels
 
     @Test("The chart labels four alternating weeks, ending with the newest")

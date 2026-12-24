@@ -69,6 +69,24 @@ and no collected data types. The manifest does not change what the app records o
 See [release readiness](../development/release-readiness.md#privacy-as-a-submission-would-describe-it)
 for the separate archive and submission checks.
 
+[Unsaved entries](../product/unsaved-entries.md) are the other `UserDefaults` value, under
+`editorDrafts.v1`: what a driver typed into a money form and did not save, kept so it can be offered
+back after the app is closed. They hold amounts, dates and notes, so they are treated like the records
+they would become:
+
+- They are app-local, read and written only by the forms that kept them, and covered by the same
+  `CA92.1` declaration.
+- They are never exported, never shown outside their own form, and never read by any figure, summary,
+  Live Activity or system action.
+- Like the rest of the app's data, **they are included in device backups**, as `UserDefaults`
+  always are, and they are removed with the app.
+- An entry is discarded once it is saved, cancelled or discarded, once it is seven days old, once its
+  record changes or is deleted, and at launch if it can no longer be offered back. Deleting a shift
+  discards the entries for its earnings and for each of its deliveries, so nothing typed about a
+  deleted shift stays behind.
+- UI tests and other throwaway launches use a separate suite emptied at launch, so a test never reads
+  a driver's entries and a driver never sees a test's.
+
 ## The logging rule
 
 `AppLog` defines the OSLog subsystem and categories. Logs record lifecycle, state transitions,
@@ -87,6 +105,7 @@ counts and errors. Coordinates, addresses and earnings amounts are never logged.
 | `settings` | That a vehicle profile was added, changed or removed, that the selected vehicle changed, that a current gas price was recorded or removed, which rule refused one, and that a write failed | A vehicle's name, its miles per gallon, and the gas price. A name is free text the driver typed, which this project keeps out of the logs wherever it appears |
 | `intents` | Which action a system surface asked for, that it started or ended a shift, started a delivery or recorded an event, and which rule refused it | When any of it happened, and anything the driver said: the intents take no dictated value at all |
 | `live-activity` | That the shift's card was started, adopted, ended or refused by the system, and that a reading for it failed | Any figure it displayed (the working time, the recorded mileage, a delivery count), and when any of it happened |
+| `persistence` | That the store opened or failed to open, a migration's structural counts, a failed read; that an unsaved entry was discarded and the name of the reason, and how many a launch discarded | Anything an unsaved entry held (its amount, date, category or note) and which record it was for |
 | `export` | That a file was written, for which scope and in which format, and how many shifts went into it; that an export was refused, by rule; that a write failed | Anything in the file — a date worked, an amount, a place, a distance — and the path it was written to |
 
 Nine deliberate silences are worth stating.

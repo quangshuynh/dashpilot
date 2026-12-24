@@ -162,7 +162,9 @@ struct StackEditorView: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
             .disabled(!canJoin)
-            .accessibilityHint(canJoin ? "" : "Choose two or more deliveries first")
+            // A dimmed control says why it is dimmed, so a listener learns
+            // what would make it work.
+            .accessibilityHint(canJoin ? "" : UnavailableControlHint.sharedStopNeedsTwo)
             .accessibilityIdentifier(kind == .pickup ? "markSamePickupButton" : "markSameDropOffButton")
 
             Button {
@@ -172,27 +174,31 @@ struct StackEditorView: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
             .disabled(!canSeparate)
+            .accessibilityHint(canSeparate ? "" : UnavailableControlHint.sharedStopNeedsMarked(kind))
             .accessibilityIdentifier(kind == .pickup ? "separatePickupButton" : "separateDropOffButton")
         } header: {
             Text(kind.title)
         }
     }
 
+    /// Records the edit, then prints and announces what was recorded, or why
+    /// nothing was. Both sentences name deliveries by number only.
     private func apply(_ edit: SharedStopEdit, _ kind: SharedStopKind) {
-        let names = SharedStopDescription.list(chosen.map(\.title))
+        let numbers = chosen.map(\.number)
         do {
             try OfferCorrectionService(context: modelContext).editSharedStops(
                 edit, kind, of: chosen.map(\.delivery), on: shift
             )
             isRefusal = false
-            message = switch edit {
-            case .join: "\(names) marked \(kind.title.lowercased())."
-            case .separate: "\(names) no longer marked \(kind.title.lowercased())."
-            }
+            let announcement = LifecycleAnnouncement.sharedStopsEdited(edit, kind, numbers: numbers)
+            message = announcement.text
             selection = []
+            announcement.post()
         } catch {
             isRefusal = true
-            message = (error as? any LocalizedError)?.errorDescription ?? "That could not be saved."
+            let refusal = (error as? any LocalizedError)?.errorDescription ?? "That could not be saved."
+            message = refusal
+            LifecycleAnnouncer.announce(refusal)
         }
     }
 }

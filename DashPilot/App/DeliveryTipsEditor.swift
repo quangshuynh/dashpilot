@@ -184,8 +184,13 @@ struct DeliveryTipsEditor: View {
                     Button {
                         edit = .correcting(tip)
                     } label: {
+                        // At least 44 points tall and as wide as the row: a
+                        // borderless control is otherwise only as big as its
+                        // words.
                         Label("Edit Tip", systemImage: "pencil")
                             .dashFont(.body)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Edit tip \(index + 1) for \(numbered.title)")
@@ -285,8 +290,11 @@ private enum TipEdit: Identifiable {
 /// Records one additional tip, or corrects and removes one already recorded.
 ///
 /// One sheet for all three, on ``ShiftPauseEditor``'s pattern: the typed text
-/// and the chosen method are a **draft**, the store is written once when Save or
-/// Remove is pressed, and cancelling leaves everything exactly as it was.
+/// and the chosen method are view state, the store is written once when Save or
+/// Remove is pressed, and cancelling leaves everything exactly as it was. The
+/// fields are filled once per presentation, a swipe down cannot dismiss the
+/// sheet while they hold a change, and Save writes at most once, so a second
+/// tap while the sheet is leaving cannot record the same tip twice.
 ///
 /// The refusals are written by ``DeliveryLifecycleError`` and ``MoneyInput``
 /// rather than by this view, so the sentence a driver reads and the rule the
@@ -309,7 +317,17 @@ struct DeliveryTipEntryEditor: View {
     @State private var text = ""
     @State private var method: DeliveryTipMethod = .cash
     @State private var message: String?
+    @State private var seed = FormSeed<Entry>()
+    @State private var submission = SubmissionGate()
     @FocusState private var isAmountFocused: Bool
+
+    /// What the sheet holds, compared with what it opened with.
+    private struct Entry: Equatable {
+        var text: String
+        var method: DeliveryTipMethod
+    }
+
+    private var entry: Entry { Entry(text: text, method: method) }
 
     private var isCorrecting: Bool { tip != nil }
 
@@ -392,33 +410,47 @@ struct DeliveryTipEntryEditor: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: save)
+                        .disabled(submission.isClosed)
                         .accessibilityIdentifier("saveDeliveryTipButton")
                 }
             }
         }
-        .onAppear {
-            if let tip {
-                text = MoneyInput(locale: locale).text(for: tip.amount)
-                // A stored method this build cannot name leaves the control on
-                // its default rather than inventing one; saving then records the
-                // method the driver actually chose.
-                method = tip.method ?? .cash
-            }
-            isAmountFocused = true
-        }
+        .interactiveDismissDisabled(seed.hasChanges(entry))
+        .onAppear(perform: fill)
     }
 
     private var placeholder: String { MoneyInput(locale: locale).placeholder }
+
+    /// Fills the fields once per presentation, so returning to the sheet never
+    /// puts the stored tip back over a correction being typed.
+    private func fill() {
+        // A stored method this build cannot name leaves the control on its
+        // default rather than inventing one; saving then records the method
+        // the driver actually chose.
+        let initial = Entry(
+            text: tip.map { MoneyInput(locale: locale).text(for: $0.amount) } ?? "",
+            method: tip?.method ?? .cash
+        )
+        guard seed.seed(initial) else { return }
+        text = initial.text
+        method = initial.method
+        isAmountFocused = true
+    }
 
     private func save() {
         do {
             let amount = try MoneyInput(locale: locale).amount(from: text)
             let service = DeliveryService(context: modelContext)
-            if let tip {
-                try service.updateAdditionalTip(tip, amount: amount, method: method)
-            } else {
-                try service.addAdditionalTip(amount, method: method, on: numbered.delivery)
+            // Adding is not idempotent: a second tap while the sheet is leaving
+            // would record a second tip the driver never received.
+            let didSave = try submission.submit {
+                if let tip {
+                    try service.updateAdditionalTip(tip, amount: amount, method: method)
+                } else {
+                    try service.addAdditionalTip(amount, method: method, on: numbered.delivery)
+                }
             }
+            guard didSave else { return }
             dismiss()
         } catch let error as MoneyInputError {
             // The sheet stays open with the text the driver typed: an amount

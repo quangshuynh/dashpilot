@@ -14,8 +14,8 @@ bootstrap script. Cloning it and opening it is the whole setup.
 | Targets | `DashPilot`, plus the `DashPilotWidgets` extension it embeds |
 
 The deployment target is iOS 26.5. Check `xcodebuild -showsdks` and select a compatible installed
-simulator. The Interval 4B verification host uses Xcode 27.1; that is a tested host, not a new
-minimum deployment target.
+simulator. The most recent verification host used Xcode 27.2 (27B52) with iOS 26.5 simulators;
+that is a tested host, not a new minimum deployment target.
 
 ## Schemes
 
@@ -118,7 +118,7 @@ One workflow covers the app and two the documentation:
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| `ci.yml` | Pull requests, pushes to `main`, a weekly schedule, `v*` tags, manual dispatch | Builds the app and both test bundles for an iOS simulator on a GitHub-hosted macOS runner, then runs the whole domain suite and every UI journey as separate steps |
+| `ci.yml` | Pull requests once ready for review, pushes to `main`, a weekly schedule, `v*` tags, manual dispatch | Builds the app and both test bundles for an iOS simulator on a GitHub-hosted macOS runner, then runs the whole domain suite and every UI journey as separate steps. A push to `main` runs the build and the domain suite only |
 | `docs-check.yml` | Pull requests touching `docs/`, `mkdocs.yml`, `requirements-docs.txt`, the README or itself | Runs `mkdocs build --strict` on Ubuntu. It validates only and never deploys |
 | `docs.yml` | Pushes to `main` touching documentation, and manual dispatch | Builds the site and deploys it to GitHub Pages through the Actions artifact |
 

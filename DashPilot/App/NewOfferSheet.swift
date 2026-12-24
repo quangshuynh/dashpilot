@@ -135,6 +135,9 @@ struct NewOfferSheet: View {
                 .accessibilityIdentifier("confirmStartOfferButton")
                 .accessibilityLabel(confirmSpokenLabel)
                 .accessibilityHint(Self.explanation)
+                // Voice Control answers to the printed title, which the spoken
+                // name words differently.
+                .accessibilityInputLabels([Text(confirmTitle), Text("Start Deliveries")])
                 .padding(.horizontal, DashSpacing.xl)
                 .padding(.vertical, DashSpacing.md)
                 .background {

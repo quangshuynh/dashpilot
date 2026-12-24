@@ -274,6 +274,15 @@ nonisolated enum LaunchArgument {
     /// and in memory.
     static let seededLongHistory = "-dashpilot-seeded-long-history"
 
+    /// A throwaway store holding five weeks of invented work on a regular
+    /// schedule, for Work Patterns: shifts on six weekdays and in every part of
+    /// the day, delivered deliveries of varied lengths, cancellations, and a
+    /// few shifts with no amount so coverage is visibly partial. Nothing runs
+    /// today, so Last Week and the weeks before it are complete.
+    ///
+    /// Every time and amount is invented. Debug builds only, and in memory.
+    static let seededWorkPatterns = "-dashpilot-seeded-work-patterns"
+
     /// Runs with Core Location replaced by the stub the tests and previews use,
     /// reporting When In Use with full accuracy and producing no positions.
     ///
@@ -319,6 +328,20 @@ nonisolated enum LaunchArgument {
     /// the shipping ones. Debug builds only.
     static let simulatedRoute = "-dashpilot-simulated-route"
 
+    /// Keeps the unsaved entries a throwaway launch left behind, instead of
+    /// clearing them as that launch starts.
+    ///
+    /// A launch over a throwaway store keeps its unsaved entries in a suite of
+    /// its own, never the driver's, and empties that suite at every launch so
+    /// one journey's half-typed amount cannot appear in the next journey's form.
+    /// The one claim that needs it kept is the claim about relaunching: a
+    /// journey types an amount, terminates the app, and launches again with
+    /// this argument to find the amount offered back. The store itself is still
+    /// in memory, so only the entries survive. Not a throwaway store argument
+    /// on its own, and ignored without one. Debug builds only. See
+    /// ``EditorDraftStore``.
+    static let keepTestDrafts = "-dashpilot-keep-test-drafts"
+
     static func isPresent(_ argument: String, in processInfo: ProcessInfo = .processInfo) -> Bool {
         processInfo.arguments.contains(argument)
     }
@@ -347,7 +370,8 @@ nonisolated enum LaunchArgument {
         seededFinishedDelivery,
         seededOlderWeeks,
         seededOlderWeeksOnly,
-        seededLongHistory
+        seededLongHistory,
+        seededWorkPatterns
     ]
 
     /// Whether this launch is running over synthetic, in-memory data.

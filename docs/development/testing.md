@@ -19,9 +19,54 @@ The existing expense UI journey covers category emptiness, clearing a filter, au
 delete cancellation/confirmation. One additional AX5 Money journey covers weekly gross and net coverage,
 the working-hour rate, the delivery and route section and its tips row, opening a day's report from
 the daily list and returning, category subtotals, large amounts and a long synthetic note,
-previous-week navigation and returning to Work. The default-size visual pass also captures the
-activity chart. The essential suite is 40 journeys,
+previous-week navigation and returning to Work. It also reads the period controls as VoiceOver
+does (the menu's name and value, the week arrows' names and 44-point targets, Change Dates) and
+checks that returning to This Week shows the same gross it started with. The default-size visual
+pass also captures the activity chart. The launch journey and the largest-text welcome journey read
+the first-run notices on Home and Money over an empty store. The essential suite is 40 journeys,
 at its unchanged ceiling of 40; the traceability table names every journey.
+
+`MoneyPeriodSelectionTests` pins period navigation at its edges: the instant before and at each
+Monday midnight, Last Week chosen on a Sunday and read on Monday, a browsed week and a custom range
+keeping their dates when the time zone moves to Los Angeles, Tokyo, Kiritimati or Pago Pago, a custom
+end after today refused, the ISO year end, the 2028 leap week and a February 27 to March 1 range,
+and an Auckland DST week of 169 hours. `InsightsNavigationTests` holds the same time zone cases for
+Insights' browsed week, and `PeriodDataLoaderTests` checks that a refresh of the same period keeps
+the figures on screen while one for another period, or a failed one, never does.
+
+`WorkingPatternsTests` covers grouping by weekday and part of the day (start-day attribution across
+midnight and DST, Monday-first order whatever the device's first weekday), the paired gross per
+working hour, missing amounts kept apart from recorded zero, the evidence rule for naming a highest
+rate (two contributing shifts in each of two groups, no ties) and the delivery duration median,
+range and bins with cancelled and unfinished deliveries left out. The Money AX5 journey opens Work
+Patterns on its seeded week and checks each day's row and paired rate, that one paid shift per day
+names no highest rate, and that at that size rows replace both charts. `FirstRunGuidanceTests` checks
+every screen's first-run notice says what will appear and contains no prediction, sample wording or
+em dash. `RecordIntegrityTests` corrects, cancels and deletes records in a real in-memory store and
+then reads the period figures, Work Patterns, the activity chart and the export together: a start
+moved across a week boundary, an overlapping correction refused, an amount recorded later, a
+completion corrected to a cancellation, a deleted shift, an expense moved across months and a shift
+across midnight counted once.
+
+`EditorDraftTests` covers unsaved entries: a draft's round trip through a reopened store, an empty
+amount staying empty, a restored new expense keeping its date, the seven-day expiry at its boundary,
+a changed or deleted record discarding a draft, the launch sweep, a damaged entry, forgetting on
+Save, Cancel and Discard Changes, and the throwaway suite with and without the keep argument. It also
+builds the same period figures and JSON and CSV export with and without drafts present and requires
+identical results. `ShiftLifecycleReliabilityTests` holds the existing rules against the ways the app
+is re-entered: a second start, a fresh read of the store, a reopened store and a resume after the end
+never make a second running shift, and a Save tapped twice records one expense, tip or vehicle.
+`ShiftControlWordingTests` and `DeliveryControlWordingTests` pin what each lifecycle control prints,
+what VoiceOver hears, the names Voice Control answers to, the questions asked before an end or a
+removal, and that no announcement carries an amount, place or time. `RepeatedTapGuardTests` covers
+the one-second window that lets a double tap act once.
+
+The expense journey also types an amount, terminates the app, relaunches it with
+`-dashpilot-keep-test-drafts` and finds the amount offered back. The lifecycle journeys double-tap
+Start Shift, Start Delivery and a step and check one event is recorded, answer End Shift's question
+both ways, read the controls' spoken names and check their 44-point targets. A journey that presses
+the same kind of control again on purpose waits out the one-second window first, as a driver
+reaching the next stop always has.
 
 Set `TEST_RUNNER_DASHPILOT_MONEY_PROFILE=1` to run `MoneyWorkspaceMeasurementTests` serially. It writes
 `dashpilot-money-profile.md` in the simulator temporary directory, measuring empty and large-history
@@ -287,7 +332,7 @@ a period locale and a comma locale side by side.
 
 ## Launch arguments
 
-Debug builds accept twenty-two arguments, all used only by UI tests and screenshots:
+Debug builds accept the arguments below, all used only by UI tests and screenshots. Release builds ignore every one:
 
 | Argument | Effect |
 | --- | --- |
@@ -306,6 +351,11 @@ Debug builds accept twenty-two arguments, all used only by UI tests and screensh
 | `-dashpilot-seeded-late-delivery-history` | The same shift whose one delivery recorded its completion two hours after the order was handed over, which is the real recovery case: the shift end correction refuses and names it, and the same correction is accepted once the delivery is corrected |
 | `-dashpilot-seeded-shift-time-history` | One finished 9:15 AM to 2:15 PM shift on the current week's Tuesday with one delivery accepted at 9:40 AM and two short route sessions, for the shift-time editor's preview and screenshots. No journey launches it; the lifecycle journey corrects a shift it recorded itself, which is valid on any weekday |
 | `-dashpilot-seeded-finished-delivery` | Opens an in-memory store holding one finished shift in the current week with one delivered delivery that records no amount, tip, place or route: the state the earnings and tip journeys used to reach by driving a whole shift through the interface first |
+| `-dashpilot-seeded-insights` | Opens an in-memory store holding eight synthetic weeks, including missing and recorded-zero amounts, plus active work, for Insights |
+| `-dashpilot-seeded-missed-lifecycle` | Opens an in-memory store holding a running shift whose deliveries have recorded nothing for over half an hour in different states, so each progress reminder names its own delivery and a picked-up one is left alone |
+| `-dashpilot-seeded-parked-history` | Opens an in-memory store holding one completed shift with 4.5 synthetic miles over two route sessions and 25 minutes parked between them, so the consequences of parking can be read |
+| `-dashpilot-seeded-work-patterns` | Opens an in-memory store holding five weeks of synthetic work on six weekdays and in every part of the day, with delivered deliveries of varied lengths, cancellations and a few shifts with no amount, for Work Patterns. Nothing runs today, so Last Week and the weeks before it are complete |
+| `-dashpilot-keep-test-drafts` | Keeps the unsaved entries a throwaway launch left behind instead of emptying their separate suite as the launch starts, so a journey can terminate the app and find an entry offered back. Ignored without a throwaway store argument |
 | `-dashpilot-onboarding-fresh` | Forgets that the welcome was finished and lets it show over a throwaway store. Every other throwaway-store launch never shows it |
 | `-dashpilot-onboarding-observe` | Lets the welcome show over a throwaway store **without** forgetting it was finished, which is how a relaunch proves completion persists |
 | `-dashpilot-onboarding-completed` | Treats the welcome as finished, for a journey over the real store whose subject is the store opening |
@@ -604,9 +654,13 @@ more. `.github/actions/prepare-simulator` does its first three steps:
 
 | Workflow | When | Tests | Budget |
 | --- | --- | --- | --- |
-| `ci.yml` | Pull requests, pushes to `main`, Mondays 07:00 UTC, `v*` tags, manual dispatch | One `build-for-testing`, the **whole** domain suite, then **every** UI journey | 90 min |
+| `ci.yml` | Pull requests once ready for review, `v*` tags, Mondays 07:00 UTC, manual dispatch. A push to `main` runs the build and the domain suite only | One `build-for-testing`, the **whole** domain suite, then **every** UI journey | 110 min |
 
-The UI journeys run serially, and nothing is skipped, retried or excused. There is one tier because
+The UI journeys run serially, and within a run nothing is skipped, retried or excused. A push to
+`main` leaves out the journeys step, which takes most of an hour: the pull request it came from ran
+every journey on its change merged into `main` as `main` then was, and the weekly run checks that
+what was merged still passes together. A draft pull request runs nothing until it is marked ready,
+which runs the whole job once. There is one tier because
 the UI suite holds only the essential journeys: a second, larger suite would repeat it or repeat the
 domain suite. Why, and what each journey covers, is on [UI suite audit](ui-suite-audit.md). Obsolete
 runs on the same ref are cancelled through the workflow's concurrency group, and both result bundles
@@ -619,6 +673,10 @@ runner (runs 37418449153, 37478065976, 37525515201, 37614136154), and pull reque
 The 36 essential journeys come to about 2,290 s summed over their medians in those runs; the first
 run of the essential suite on the runner is the figure to size from. 2 to 4 minutes of
 `build-for-testing` and 5 to 8 of domain tests come before it.
+
+The 40-journey suite measured more than that sizing: runs 51099195992 and 51154968307 (Xcode 26.6)
+spent 4 to 5 minutes building, about 5.6 on domain tests and 65 to 71 on the journeys, 77 to 82
+minutes a job. The budget was 90 minutes and is now 110, below the test's ceiling of 120.
 
 **The budget is a ceiling for a hung run, not a target.** A healthy run finishes well inside it. If a
 run reaches it, read the result bundle first: a run that had stopped making progress is a defect to

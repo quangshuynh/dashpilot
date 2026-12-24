@@ -61,6 +61,10 @@ struct ShiftVehicleCorrectionEditor: View {
     @State private var priceChoice: PriceChoice = .keep
     @State private var message: String?
 
+    /// Whether this presentation has read the store, so reappearing does not
+    /// read it again under a choice the driver has already made.
+    @State private var hasLoaded = false
+
     /// Which vehicle the corrected shift would record.
     private enum VehicleChoice: Equatable {
         /// Whatever the shift already recorded, which may be nothing.
@@ -161,6 +165,8 @@ struct ShiftVehicleCorrectionEditor: View {
                 }
             }
         }
+        // A swipe would drop a choice with no way back. Cancel stays one tap.
+        .interactiveDismissDisabled(hasChange)
         .onAppear(perform: seed)
     }
 
@@ -255,6 +261,8 @@ struct ShiftVehicleCorrectionEditor: View {
     // MARK: Behaviour
 
     private func seed() {
+        guard !hasLoaded else { return }
+        hasLoaded = true
         let settings = SettingsService(context: modelContext)
         vehicles = settings.vehicleProfiles()
         currentGasPrice = (try? settings.existingSettings())??.gasPricePerGallon

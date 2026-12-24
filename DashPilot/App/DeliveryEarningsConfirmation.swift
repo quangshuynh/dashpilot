@@ -36,6 +36,17 @@ import SwiftUI
 /// raises a keyboard. Editing is available and is never required; a driver who
 /// wants to correct the figure is by definition a driver who has stopped, since
 /// they have just handed an order over.
+///
+/// ## An edited amount is kept if the app is closed
+///
+/// A driver who changes the figure here and then leaves for the platform's own
+/// app is the likeliest way for iOS to end DashPilot in the background. The
+/// changed amount is kept as the delivery's ``EditorDraft``, the same one
+/// ``DeliveryEarningsEditor`` keeps, and is offered back by that editor from
+/// the shift's history. This sheet itself is not raised again after a relaunch:
+/// it belongs to the moment the delivery ended. A swipe down cannot dismiss it
+/// while the amount has been changed; Not Now is the one tap that leaves it,
+/// and forgets the changed amount.
 struct DeliveryEarningsConfirmation: View {
     let numbered: NumberedDelivery
 
@@ -50,11 +61,15 @@ struct DeliveryEarningsConfirmation: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
-    /// The draft gross amount. Seeded from the expectation, and the only thing
-    /// ``record()`` reads: what is recorded is whatever this field says when the
-    /// driver presses the button, never the stored expectation.
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// The typed gross amount. Seeded once from the expectation or a kept
+    /// draft, and the only thing ``record()`` reads: what is recorded is
+    /// whatever this field says when the driver presses the button, never the
+    /// stored expectation.
     @State private var text = ""
     @State private var message: String?
+    @State private var drafts = EditorDraftKeeper()
     @FocusState private var isAmountFocused: Bool
 
     private var delivery: Delivery { numbered.delivery }
@@ -62,6 +77,14 @@ struct DeliveryEarningsConfirmation: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let restored = drafts.restored {
+                    RestoredDraftNotice(
+                        draft: restored,
+                        discardHint: "Puts back the amount you expected.",
+                        discard: discardRestored
+                    )
+                }
+
                 Section {
                     // Stated, not editable, and above the field rather than
                     // inside it. The whole risk this sheet carries is a driver
@@ -125,7 +148,7 @@ struct DeliveryEarningsConfirmation: View {
                 }
 
                 Section {
-                    Button("Not Now", role: .cancel) { dismiss() }
+                    Button("Not Now", role: .cancel, action: notNow)
                         .frame(maxWidth: .infinity)
                         .controlSize(.large)
                         .accessibilityLabel("Record no earnings for \(numbered.title) now")
@@ -142,17 +165,43 @@ struct DeliveryEarningsConfirmation: View {
             .navigationTitle("\(numbered.title) Delivered")
             .navigationBarTitleDisplayMode(.inline)
         }
-        .onAppear {
-            text = MoneyInput(locale: locale).text(for: expected)
+        .interactiveDismissDisabled(drafts.hasChanges(.amount(text)))
+        .onAppear(perform: seed)
+        .onChange(of: text) { _, text in drafts.keep(.amount(text)) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { drafts.keep(.amount(text)) }
         }
     }
 
     private var placeholder: String { MoneyInput(locale: locale).placeholder }
 
+    /// Fills the field once per presentation, from the expectation or from a
+    /// kept draft for this delivery.
+    private func seed() {
+        guard let opening = drafts.open(
+            .deliveryPay(delivery.id),
+            baseline: EditorDraftBaseline(earningsOf: delivery),
+            initialFields: .amount(MoneyInput(locale: locale).text(for: expected))
+        ) else { return }
+        text = opening.amountText
+    }
+
+    private func discardRestored() {
+        guard let initial = drafts.discardRestored() else { return }
+        message = nil
+        text = initial.amountText
+    }
+
+    private func notNow() {
+        drafts.finish()
+        dismiss()
+    }
+
     private func record() {
         do {
             let earnings = try MoneyInput(locale: locale).amount(from: text)
             try DeliveryService(context: modelContext).setGrossEarnings(earnings, on: delivery)
+            drafts.finish()
             dismiss()
         } catch {
             // The sheet stays open holding what the driver typed, like every

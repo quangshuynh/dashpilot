@@ -31,6 +31,12 @@ struct MoneyWorkspace: View {
     private var preset: MoneyPeriodSelection.Preset? { selection.preset(asOf: now, calendar: calendar) }
     /// "week", "month" or "range", for sentences about the selection.
     private var noun: String { period?.unit.stepNoun ?? "period" }
+    /// No completed shift anywhere in the store, as the last load read it.
+    private var isFirstRun: Bool {
+        guard case .loaded(let snapshot) = loader.state else { return false }
+        return !snapshot.hasAnyCompletedShift
+    }
+
     private var summary: MoneyPeriodSummary? {
         guard case .loaded(let snapshot) = loader.state,
               snapshot.money?.metrics.period == period else { return nil }
@@ -42,12 +48,21 @@ struct MoneyWorkspace: View {
               let current = snapshot.current, current.period == period else { return nil }
         return current
     }
+    /// The same detailed records grouped by weekday and start time.
+    private var patterns: WorkingPatterns? {
+        guard case .loaded(let snapshot) = detailLoader.state,
+              let patterns = snapshot.patterns, patterns.period == period else { return nil }
+        return patterns
+    }
 
     var body: some View {
         List {
             Section {
                 presetMenu
                 periodHeading
+                    // A centred heading would otherwise start its separator
+                    // under the title, out of line with the row above.
+                    .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                 if let period, period.contains(now) {
                     Text("\(period.unit == .custom ? "Range" : noun.capitalized) in progress. Only completed shifts contribute so far.")
                         .dashFont(.supporting).foregroundStyle(.secondary)
@@ -62,10 +77,16 @@ struct MoneyWorkspace: View {
                     // A grid of "Not available" figures would say nothing more
                     // than this, and "0 of 0 shifts" reads like a measurement.
                     Section {
-                        DashNotice(title: "Nothing recorded in this \(noun)",
-                                   message: "Completed shifts and expenses dated in this \(noun) appear here. Choose another period or add an expense.",
-                                   symbol: "calendar")
-                            .accessibilityIdentifier("moneyPeriodEmpty")
+                        if isFirstRun, !summary.hasAnyExpense {
+                            let notice = FirstRunGuidance.notice(for: .money)
+                            DashNotice(title: notice.title, message: notice.message, symbol: "calendar")
+                                .accessibilityIdentifier("moneyPeriodEmpty")
+                        } else {
+                            DashNotice(title: "Nothing recorded in this \(noun)",
+                                       message: "Completed shifts and expenses dated in this \(noun) appear here. Choose another period or add an expense.",
+                                       symbol: "calendar")
+                                .accessibilityIdentifier("moneyPeriodEmpty")
+                        }
                     }
                 } else {
                     MoneySummarySection(metrics: summary.metrics, noun: noun)
@@ -127,18 +148,21 @@ struct MoneyWorkspace: View {
                               includesExpenseRows: true, activityCalendar: calendar)
         }, store: loader, retryRevision: retryRevision))
         .modifier(PeriodLoading(request: period.map {
-            PeriodLoadRequest(period: $0, includesRouteDetails: true)
+            PeriodLoadRequest(period: $0, includesRouteDetails: true, patternsCalendar: calendar)
         }, store: detailLoader, retryRevision: detailRetryRevision))
         .sheet(isPresented: $isChoosingRange) {
-            CustomRangeSheet(start: selection.customRange?.start ?? currentWeekStart,
-                             end: selection.customRange?.lastInstant ?? now,
+            CustomRangeSheet(start: selection.customRange(calendar: calendar)?.start ?? currentWeekStart,
+                             end: selection.customRange(calendar: calendar)?.lastInstant ?? now,
                              latestSelectableDay: now) { start, end in
-                selection.selectCustom(from: start, through: end, calendar: calendar)
+                selection.selectCustom(from: start, through: end, asOf: now, calendar: calendar)
             }
         }
         .onAppear { now = .now }
         .onChange(of: scenePhase) { _, phase in if phase == .active { now = .now } }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = .now }
+        // A new zone can change which day it is; the selection keeps its own
+        // dates, but This Week and This Month follow the clock.
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in now = .now }
     }
 
     private var currentWeekStart: Date {
@@ -168,14 +192,15 @@ struct MoneyWorkspace: View {
             .frame(minHeight: 44)
         }
         .accessibilityLabel("Reporting period")
-        .accessibilityValue(preset?.title ?? "Earlier week")
+        .accessibilityValue(preset?.title ?? "Earlier Week")
+        .accessibilityInputLabels(["Period", "Reporting period"])
         .accessibilityIdentifier("moneyPeriodMenu")
     }
 
     /// Custom Range shows the dates already applied, or asks for some. Cancel
     /// leaves whatever was selected before.
     private func choose(_ option: MoneyPeriodSelection.Preset) {
-        if option == .customRange, selection.customRange == nil {
+        if option == .customRange, !selection.hasCustomRange {
             isChoosingRange = true
         } else {
             selection.select(option, asOf: now, calendar: calendar)
@@ -204,6 +229,7 @@ struct MoneyWorkspace: View {
                     }
                     .buttonStyle(.bordered)
                     .accessibilityLabel("Change custom date range")
+                    .accessibilityInputLabels(["Change Dates", "Change custom date range"])
                     .accessibilityIdentifier("moneyChangeDates")
                 }
             }
@@ -269,6 +295,21 @@ struct MoneyWorkspace: View {
             Section {
                 if let detail {
                     MoneyWorkDetailRows(metrics: detail)
+                    if let period {
+                        NavigationLink { WorkingPatternsView(period: period) } label: {
+                            VStack(alignment: .leading, spacing: DashSpacing.xs) {
+                                Label("Work Patterns", systemImage: "calendar.day.timeline.left")
+                                    .dashFont(.emphasis)
+                                Text(patternsLinkDetail)
+                                    .dashFont(.supporting).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(minHeight: 44, alignment: .leading)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityHint("Groups this \(noun)'s completed shifts by the day and time they started")
+                        .accessibilityIdentifier("workPatternsLink")
+                    }
                 } else if detailLoader.state == .failed {
                     DashNotice(title: "Couldn't load time and mileage", message: "The figures above are unaffected.",
                                symbol: "exclamationmark.arrow.trianglehead.2.clockwise.rotate.90")
@@ -283,6 +324,16 @@ struct MoneyWorkspace: View {
                 Text("Total shift time runs from each start to end; working time excludes pauses and is what hourly rates divide by. Delivery active time counts overlapping deliveries once. Recorded mileage is the distance your accepted route samples support, not necessarily everything you drove. Delivery records are independent of shift gross and are never added to it.")
             }
         }
+    }
+
+    /// Under the Work Patterns link: the highest recorded rate by weekday when
+    /// the evidence names one, and otherwise what the screen holds.
+    private var patternsLinkDetail: String {
+        if let highlight = patterns?.highlight(.weekday) {
+            let day = highlight.group.key.title(calendar: calendar, locale: locale)
+            return "Highest gross per working hour: \(day). Days, start times and delivery durations."
+        }
+        return "Days, start times and delivery durations"
     }
 
     // MARK: Comparison

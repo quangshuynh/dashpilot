@@ -114,8 +114,9 @@ else. The documentation toolchain (MkDocs) is a build-time dependency only.
 ## Documentation and screenshots
 
 - README shows the current Home, Work and Money workspaces with links into this site.
-- Permanent images are unaltered iPhone 17 simulator captures from the reviewed source, taken on
-  October 19-20, 2026 using Xcode 27.1 and iOS 26.5. They use synthetic fixtures or records entered
+- Permanent images are unaltered iPhone 17 and iPhone 17 Pro simulator captures from the reviewed
+  source, taken on October 19-20, 2026 with Xcode 27.1 and on December 22, 2026 with Xcode 27.2,
+  both on iOS 26.5. They use synthetic fixtures or records entered
   through UI journeys and a 9:41 status bar. No real earnings, places, customers or routes appear.
 - UI journeys retain their original 40-test scope. Additional light/dark, narrow-phone, AX5 and
   iPad evidence stays outside the repository. Diagnostic extreme-value captures are not marketing images.
@@ -129,6 +130,7 @@ The main workspaces and reports:
 ![Home's completed-week earnings with explicit coverage](../images/screenshots/home-workspace.png){ width="200" }
 ![Money's recorded earnings and expenses](../images/screenshots/money-workspace.png){ width="200" }
 ![Insights with weekly recorded gross earnings](../images/screenshots/insights-earnings.png){ width="200" }
+![Work Patterns for a month, by weekday, with the evidence behind the highest rate](../images/screenshots/work-patterns.png){ width="200" }
 ![A selected period report](../images/screenshots/period-summary.png){ width="200" }
 ![This week's History with its summary](../images/screenshots/history-current-week.png){ width="200" }
 ![A completed shift with recorded earnings and partial mileage](../images/screenshots/detail-summary.png){ width="200" }
@@ -144,9 +146,11 @@ Active work and preferences:
 
 ## Continuous integration
 
-CI builds both test bundles and runs both suites on every pull request and every push to `main`. A
-release should be cut only from a commit whose CI run is green. The serial job's budget is 90 minutes
-for the build and both full suites; see
+CI builds both test bundles and runs both suites on every pull request once it is ready for review,
+on every `v*` tag, weekly and on demand; a push to `main` runs the build and the domain suite only.
+Cut a release only from a commit whose last full run (its pull request's, the weekly run's or a
+manual dispatch) is green; the tag's own run then runs every journey again. The serial job's budget
+is 110 minutes for the build and both full suites; see
 [How long a run takes](testing.md#how-long-a-run-takes-and-the-budget-it-is-given).
 
 ## Before tagging

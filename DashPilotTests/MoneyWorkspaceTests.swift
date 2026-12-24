@@ -209,7 +209,7 @@ struct MoneyWorkspaceTests {
         #expect(month.subtotal(in: .fuel) == Money(amount: 7))
         #expect(month.rows(in: .fuel).count == 1)
         #expect(month.metrics.netAfterRecordedExpenses.amount == Money(amount: 38), "Net uses the recorded subset, with its coverage")
-        let applied1 = selection.selectCustom(from: day(10, 31), through: day(11, 1), calendar: calendar)
+        let applied1 = selection.selectCustom(from: day(10, 31), through: day(11, 1), asOf: day(11, 3), calendar: calendar)
         #expect(applied1)
         let rangePeriod = try #require(selection.period(asOf: day(11, 3), calendar: calendar))
         let range = try await load(rangePeriod)
@@ -289,9 +289,9 @@ struct MoneyWorkspaceTests {
         guard case .loaded(let snapshot) = store.state else { Issue.record("Chosen week did not load"); return }
         #expect(snapshot.money?.metrics.period == chosen)
         #expect(snapshot.money?.metrics.recordedGrossEarnings == nil, "An empty week stays empty")
-        // A save-driven reload of the same selection keeps it.
+        // A save-driven reload of the same selection reloads that week, never
+        // the current one.
         await store.load(key: .init(request: chosenRequest, revision: 1)) { try PeriodDataLoader.load(chosenRequest, in: container) }
-        #expect(selection.period(asOf: now, calendar: calendar) == chosen)
         guard case .loaded(let reloaded) = store.state else { Issue.record("Reload failed"); return }
         #expect(reloaded.money?.metrics.period == chosen)
     }

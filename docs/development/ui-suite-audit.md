@@ -21,6 +21,21 @@ again from its own details, with Home and Money reading the corrected working ti
 that no fuel purchase was recorded. `testTheShiftEndIsCorrectedOnceTheDeliveryBlockingItIs` drives
 the same combined editor for the end.
 
+The lifecycle accessibility interval (#55, #87) keeps the suite at 40 and adds no journey.
+`testParkAndPauseAreDistinctStatesOfTheRunningShift` now also double-taps `Start Shift`, reads each
+shift control's spoken name and the 44-point targets, and answers End Shift's question both ways;
+every other journey that ends a shift from Work answers it through `confirmEndShift(in:)`.
+`testRecordsADeliveryThroughItsLifecycle` double-taps the first step and records one,
+`testTheOfferSheetRecordsOneOfferOrNothing` double-taps `Add Delivery` and records one,
+`testRecoveredStackedDeliveriesStayDistinctAndSurviveLeavingTheApp` reads each stacked card's position
+and presses the edge of a 44-point target, `testEditStackMarksSeparateDeliveriesSamePickupWithoutRecreatingThem`
+reads the disabled `Not Same Pickup`, and `testAPickupPlaceIsNamedReusedChangedAndRemoved` answers
+the removal's question. A journey that presses `Start Delivery` or a step again on purpose first
+waits out the one second the app ignores a repeated press for, through
+`waitOutRepeatedTapWindow(since:)`. That is a wait on the clock, and deliberately so: it is the
+product's rule (`RepeatedTapGuard`), not a race being waited past, and it returns at once when the
+second has already gone by.
+
 DashPilot's UI suite is **40 essential journeys**, and every pull request runs all of them after the
 build and the whole domain suite. This page records why the suite has that shape: what the red runs
 before it had in common, how each of the 82 journeys it replaced was classified, which product risk
@@ -104,7 +119,7 @@ A journey's duration is its median over the last four full runs on the runner (3
 | `testDeletingACompletedShiftIsConfirmed` | A | 96 | Kept | The destructive confirmation and backing out |
 | `testDeletingAndAddingPauses` | A | 143 | Kept | Deleting a pause behind a confirmation, and adding one |
 | `testEditStackMarksSeparateDeliveriesSamePickupWithoutRecreatingThem` | A | 45 | Kept | Editing a stack: the October 3 correction |
-| `testExpensesAreRecordedRefusedCorrectedAndSummarised` | A | 66 | Kept | Expense create, refuse, edit and delete, and the cost reaching a day with no shift |
+| `testExpensesAreRecordedRefusedCorrectedAndSummarised` | A | 66 | Kept | Expense create, refuse, edit and delete, and the cost reaching a day with no shift; an unsaved amount surviving termination, its notice and discard, and a swipe refused on a changed form |
 | `testFirstLaunchShowsTheWelcomeOnceAndFinishingItPersists` | A | 25 | Kept | First-launch onboarding and its persistence across a relaunch; when it is shown is `OnboardingPolicyTests` |
 | `testHistoryShowsThisWeekWithItsOwnFiguresAndFollowsAnEdit` | A | 100 | Kept | History's week, its figures following an edit, and Export All History |
 | `testHomeNamesTheNextShiftsVehicleAndTheShiftKeepsItsOwn` | A | 98 | Kept | Settings reach the next shift and never the running one, read off the screen; snapshot rules are `ShiftVehicleContextTests` and `NextShiftVehicleContextTests` |
@@ -190,18 +205,18 @@ section names one that no longer exists.
 | Risk | Journey | Below the UI |
 | --- | --- | --- |
 | Home states exact weekly earnings and paired hourly coverage at AX5, with Money reachable | `testHomeFinancialCoverageAtLargestTextSize` | `PeriodDataLoaderTests`, `PeriodMetricsTests`, `HourlyTargetTests` |
-| Money gross coverage, qualified net, working-hour rate, delivery and route section with tips, a day report opened from the daily list, category filtering, three Previous Week steps and back to the current week, Last Week, This Month and Custom Range presets at AX5; one-tap Work access | `testMoneyFinancialWorkspaceAtLargestTextSize` | `MoneyWorkspaceTests`, `MoneyActivityTests`, `MoneyPeriodSelectionTests`, `MondayReportingTests` |
-| The real store opens rather than the failure screen | `testLaunchesIntoShiftScreen` | `PersistenceTests`, every migration suite |
+| Money gross coverage, qualified net, working-hour rate, delivery and route section with tips, Work Patterns opened on the same week (each day a row with its paired rate, no highest rate named from one paid shift per day, durations as rows, no charts at AX5), a day report opened from the daily list, category filtering, three Previous Week steps and back to the current week with the same gross, Last Week, Earlier Week, This Month and Custom Range presets at AX5, the period controls' spoken names and values and 44-point arrows; one-tap Work access | `testMoneyFinancialWorkspaceAtLargestTextSize` | `MoneyWorkspaceTests`, `MoneyActivityTests`, `MoneyPeriodSelectionTests`, `MondayReportingTests`, `PeriodDataLoaderTests`, `WorkingPatternsTests` |
+| The real store opens rather than the failure screen, and a driver with no completed shift reads the first-run notices on Home and Money instead of empty figures | `testLaunchesIntoShiftScreen` | `PersistenceTests`, every migration suite, `FirstRunGuidanceTests` |
 | A new driver is welcomed once, and finishing it persists across a relaunch | `testFirstLaunchShowsTheWelcomeOnceAndFinishingItPersists` | `OnboardingPolicyTests` |
-| The welcome reopens from Settings and is usable at the largest text size | `testTheWelcomeReopensFromSettingsAtTheLargestTextSize` | `OnboardingPolicyTests` |
-| Running work survives leaving and relaunching the app | `testRecoveredStackedDeliveriesStayDistinctAndSurviveLeavingTheApp`, `testMonthsHoldTheirDaysStepBackAndSurviveLeavingTheApp` | `DeliveryPersistenceTests`, `ShiftServiceTests` (relaunch recovery), `RealWorldRecoveryTests` |
+| The welcome reopens from Settings and is usable at the largest text size, and Home's first-run notice is reachable and readable at that size | `testTheWelcomeReopensFromSettingsAtTheLargestTextSize` | `OnboardingPolicyTests`, `FirstRunGuidanceTests` |
+| Running work survives leaving and relaunching the app, and its stacked cards say which of them each is | `testRecoveredStackedDeliveriesStayDistinctAndSurviveLeavingTheApp`, `testMonthsHoldTheirDaysStepBackAndSurviveLeavingTheApp` | `DeliveryPersistenceTests`, `ShiftServiceTests` (relaunch recovery), `RealWorldRecoveryTests`, `DeliveryControlWordingTests` |
 
 ### The shift: start, Park, Pause, end
 
 | Risk | Journey | Below the UI |
 | --- | --- | --- |
 | A shift starts, runs and ends into History, and its start can be corrected running and finished | `testStartsAndEndsAShift` | `ShiftTests`, `ShiftServiceTests`, `ShiftTimeCorrectionTests`, `ShiftTimeCorrectionServiceTests` |
-| Park and Pause stay distinct: parked still runs and takes offers, paused stops working time and deliveries | `testParkAndPauseAreDistinctStatesOfTheRunningShift` | `RouteSuspensionTests`, `ShiftPauseServiceTests`, `ShiftPauseTests` |
+| Park and Pause stay distinct: parked still runs and takes offers, paused stops working time and deliveries; each control is named for what it stops, a double-tapped Start starts one shift, and End asks before it ends | `testParkAndPauseAreDistinctStatesOfTheRunningShift` | `RouteSuspensionTests`, `ShiftPauseServiceTests`, `ShiftPauseTests`, `ShiftControlWordingTests`, `RepeatedTapGuardTests` |
 | The live route grows, freezes while paused, and records no distance from the break | `testARecordedRouteGrowsFreezesWhilePausedAndLeavesTheBreakOut` | `ActiveShiftRouteServiceTests`, `LocationTrackingServiceTests`, `RouteMileageCalculatorTests` |
 | Nothing a driver should not do at the wheel is offered while a shift runs | `testARunningShiftOffersOnlyWhatItsStateAllows` | `ShiftPauseCorrectionServiceTests`, `ShiftEndCorrectionServiceTests`, `HistoricalDeliveryCancellationServiceTests` |
 | The driving surface is whole and reachable at the largest text size | `testTheRunningShiftAtTheLargestTextSize` | `DashTypographyTests` |
@@ -211,17 +226,17 @@ section names one that no longer exists.
 
 | Risk | Journey | Below the UI |
 | --- | --- | --- |
-| A delivery is recorded through its lifecycle, one named step at a time | `testRecordsADeliveryThroughItsLifecycle` | `DeliveryTests`, `DeliveryServiceTests`, `DeliveryWordingTests` |
+| A delivery is recorded through its lifecycle, one named step at a time, and a double tap records one step | `testRecordsADeliveryThroughItsLifecycle` | `DeliveryTests`, `DeliveryServiceTests`, `DeliveryWordingTests`, `DeliveryControlWordingTests`, `RepeatedTapGuardTests` |
 | A second delivery runs beside the first as its own card | `testStartsASecondDeliveryWhileTheFirstIsRunning` | `StackedDeliveryStateTests`, `DeliveryActiveTimeTests` |
-| The several-delivery sheet records one offer or nothing | `testTheOfferSheetRecordsOneOfferOrNothing` | `DeliveryOfferServiceTests`, `SharedStopTests` |
+| The several-delivery sheet records one offer or nothing, and a double-tapped Add Delivery records one delivery | `testTheOfferSheetRecordsOneOfferOrNothing` | `DeliveryOfferServiceTests`, `SharedStopTests`, `RepeatedTapGuardTests` |
 | An immediate Undo of Delivered, and a reopening behind a confirmation | `testUndoingADeliveryMarkedDeliveredByMistake`, `testReopeningADeliveredDeliveryFromTheShiftsRecord` | `DeliveryRecoveryTests`, `DeliveryRecoveryServiceTests`, `StackedUndoTests` |
-| Ending is refused while work runs; a cancellation is confirmed and spares the other delivery | `testActiveDeliveriesBlockEndingUntilEachIsResolved` | `DeliveryServiceTests` (shift-end policy and cancellation) |
+| Ending is refused at once while work runs and asks only when it would be accepted; a cancellation is confirmed and spares the other delivery | `testActiveDeliveriesBlockEndingUntilEachIsResolved` | `DeliveryServiceTests` (shift-end policy and cancellation), `ShiftControlWordingTests` |
 | A reminder advances only its own delivery and claims no observation | `testRemindersStateTheirEvidenceAndAnswerOnlyTheirOwnDelivery` | `DeliveryProgressAssistanceTests` |
 | Park and Resume record the pickup, and Undo takes each step back | `testParkAndResumeRecordThePickupAndUndoTakesEachBack` | `ParkResumePickupWorkflowTests`, `SharedPickupWorkflowTests`, `AutomatedPickupStepUndoTests`, `ParkedProgressTests` |
 | Grouping is corrected on a running shift behind named confirmations | `testCorrectingGroupingOnARunningShift` | `OfferCorrectionServiceTests`, `OfferCorrectionInvarianceTests` |
-| Separate deliveries are marked as one stack without being recreated | `testEditStackMarksSeparateDeliveriesSamePickupWithoutRecreatingThem` | `StackEditTests`, `SharedStopTests` |
+| Separate deliveries are marked as one stack without being recreated, and an unavailable mark says so | `testEditStackMarksSeparateDeliveriesSamePickupWithoutRecreatingThem` | `StackEditTests`, `SharedStopTests`, `DeliveryControlWordingTests` |
 | The Live Activity's controls follow the driver's setting | `testLiveActivityLeadsWithParkOnlyUnderTheWorkflow` | `ShiftActivityControlPriorityTests`, `ShiftActivityCardLayoutTests`, `ShiftActivityContentTests` |
-| A pickup place is named, reused, changed and removed without moving the lifecycle | `testAPickupPlaceIsNamedReusedChangedAndRemoved` | `PickupPlaceServiceTests`, `PickupPlaceNameTests`, `PickupPlaceCorrectionTests`, `PickupWaitMetricsTests` |
+| A pickup place is named, reused, changed and removed behind a question naming the delivery, without moving the lifecycle | `testAPickupPlaceIsNamedReusedChangedAndRemoved` | `PickupPlaceServiceTests`, `PickupPlaceNameTests`, `PickupPlaceCorrectionTests`, `PickupWaitMetricsTests`, `DeliveryControlWordingTests` |
 
 ### History, detail, corrections and deletion
 
@@ -243,7 +258,7 @@ section names one that no longer exists.
 | Insights values, period controls and expense breakdown remain readable at AX5 | `testInsightsRemainReadableAtLargestTextSize` | `InsightsSeriesTests`, `PeriodComparisonTests` |
 | Shift earnings are offered only after driving, recorded and edited | `testAddsAndEditsEarningsFromDetail` | `ShiftEarningsTests`, `MoneyInputTests`, `ShiftEarningsPersistenceTests` |
 | A delivery's amount and a tip are offered only after driving and keep their own records | `testAddsAndEditsDeliveryEarningsAndATipFromDetail` | `DeliveryEarningsTests`, `DeliveryTipTests`, `DeliveryTipServiceTests`, `DeliveryTipMetricsTests` |
-| Expenses are recorded, refused, corrected, deleted and reach the day they belong to | `testExpensesAreRecordedRefusedCorrectedAndSummarised` | `ExpenseTests`, `PeriodExpenseMetricsTests`, `ExpensePersistenceTests` |
+| Expenses are recorded, refused, corrected, deleted and reach the day they belong to; an amount typed and not saved survives the app being terminated, is offered back and discarded on request, and a swipe cannot throw it away | `testExpensesAreRecordedRefusedCorrectedAndSummarised` | `ExpenseTests`, `PeriodExpenseMetricsTests`, `ExpensePersistenceTests`, `EditorDraftTests`, `ShiftLifecycleReliabilityTests` |
 | Vehicles are created, edited and selected in Settings | `testCreatesEditsAndSelectsVehicles` | `VehicleSettingsTests`, `VehicleSettingsPersistenceTests`, `FuelAssumptionsSeedTests` |
 | A period summary states each figure with its coverage, and exports its own records | `testTheDaySummaryStatesEachFigureWithItsCoverage` | `PeriodMetricsTests`, `PeriodFuelMetricsTests`, `PeriodComparisonTests`, `MonthAndRangeExportTests` |
 | A shift exports as JSON or CSV | `testAShiftExportsAsJSONOrCSV` | `ShiftExportJSONTests`, `ShiftExportCSVTests`, `ShiftExportPrivacyTests` |
@@ -280,16 +295,19 @@ The essential suite's measured duration is in [Testing](testing.md#how-long-a-ru
 
 | Workflow | When | What | Budget |
 | --- | --- | --- | --- |
-| `ci.yml` | Every pull request, pushes to `main`, Mondays 07:00 UTC, `v*` tags, manual dispatch | Build, the **whole** domain suite, then **every** UI journey, serially | 90 min |
+| `ci.yml` | Pull requests once ready for review, `v*` tags, Mondays 07:00 UTC, manual dispatch. A push to `main` runs the build and the domain suite only | Build, the **whole** domain suite, then **every** UI journey, serially | 110 min |
 
 There is no second UI workflow. The previous `ui-regression.yml` existed to run the journeys too
 slow for every pull request; every journey that was worth that time is now in the suite every pull
 request runs, and the rest are pinned below the UI, so a separate regression run would only repeat
 it. The weekly and tag runs keep the reason it ran on a schedule: an image or runtime change is
-noticed without a pull request.
+noticed without a pull request. A push to `main` runs the build and the domain suite but not the
+journeys, because the pull request it came from ran them on its change merged into `main`; the
+weekly run is what checks that merged changes still pass together.
 
 `ContinuousIntegrationWorkflowTests` pins the shape: one job, build then the whole domain suite then
-the whole UI target, serial, the five triggers, no skip, retry or `continue-on-error`, the bundles
+the whole UI target, serial, the five triggers, drafts waiting until ready, the journeys left out
+only on a push to `main` and nothing else conditional, no skip, retry or `continue-on-error`, the bundles
 uploaded under `if: always()`, a budget above 60 and at most 120 minutes, the suite at most 40
 journeys, and this page's traceability naming exactly the suite.
 

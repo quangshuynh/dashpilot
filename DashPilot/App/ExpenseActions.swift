@@ -27,11 +27,15 @@ final class ExpenseActions {
         catch { failure = error.localizedDescription }
     }
 
-    func confirmDelete(in context: ModelContext) {
+    func confirmDelete(in context: ModelContext, drafts: EditorDraftStore? = nil) {
         guard let row = pendingDelete else { return }
         pendingDelete = nil
-        do { try ExpenseService(context: context).delete(resolve(row.id, in: context)) }
-        catch { failure = error.localizedDescription }
+        do {
+            try ExpenseService(context: context).delete(resolve(row.id, in: context))
+            // A correction typed against the expense and never saved goes with
+            // it, so nothing about a deleted record is left on the device.
+            (drafts ?? .shared).discard(.expense(row.id))
+        } catch { failure = error.localizedDescription }
     }
 
     private func resolve(_ id: UUID, in context: ModelContext) throws -> Expense {

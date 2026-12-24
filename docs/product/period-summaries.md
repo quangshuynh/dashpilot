@@ -32,15 +32,27 @@ or by the first day of this month and of the next. Last Week opens the week befo
 While a week is selected, Previous and Next arrows browse one Monday-to-Sunday week at a time, with
 or without records, and Next stops at the current week. A month or a chosen range shows no arrows,
 because neither has an unambiguous step. Custom Range asks for two inclusive dates through the same
-date sheet as Period Summaries, refuses an end before the start, and keeps the chosen dates when
-another preset is shown, so choosing Custom Range again returns to them; **Change Dates** edits them.
-The selection is calendar state only: loading, saves, edits, tab changes and returning to the
-foreground never move it, and a result loaded for any other period is never shown for it. Every
+date sheet as Period Summaries, refuses an end before the start or after today, and keeps the
+chosen dates when another preset is shown, so choosing Custom Range again returns to them;
+**Change Dates** edits them. The selection is calendar state only: loading, saves, edits, tab changes
+and returning to the foreground never move it, and a result loaded for any other period is never
+shown for it. A browsed week and a custom range are kept as calendar dates, so after the device
+changes time zone they still show the dates the driver chose; This Week and This Month move to the
+new zone's today. Money, Home, Insights, Period Summaries and Work Patterns re-read the clock at
+midnight, on a time zone change and on returning to the foreground. Last Week chosen on a Sunday is
+shown as an earlier week once Monday arrives, with the same dates, rather than silently becoming
+the new last week. VoiceOver reads the menu as `Reporting period` with the selection as its value
+(`This Week`, `Last Week`, `This Month`, `Custom Range` or `Earlier Week`), the arrows as
+`Previous week` and `Next week`, and Change Dates as `Change custom date range`; Voice Control also
+accepts the visible names. Every
 preset uses the same loader and calculator, so gross, expenses, net, category filters and the fuel
 estimate keep their meanings. Insights opens on the selected week, or on the latest week of a month
 or range so far, and Period Summaries opens on the selected period, including a custom range's dates.
 
-New users see an invitation to start a shift and a completed-history empty state. With active work,
+A driver who has not completed a shift yet sees `No completed shifts yet` with what will appear once
+one is ended, on Home, Money, Insights and Period Summaries, instead of a grid of unavailable figures.
+Nothing is predicted and no sample record is shown. A returning driver whose period is empty sees
+that period's own empty state. With active work,
 Home names running, parked or paused status and offers **Continue Shift**. Parked time remains working
 time; paused time does not. Start and Continue use the shell's existing actions. Loading has its own
 progress label; a failed read has a retry action and cannot be mistaken for an empty week. Saved

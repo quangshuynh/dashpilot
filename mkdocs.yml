@@ -106,7 +106,9 @@ nav:
       - Home and Work: product/shift-workflow.md
       - Deliveries: product/delivery-lifecycle.md
       - Money and expenses: product/expenses.md
+      - Unsaved entries: product/unsaved-entries.md
       - Insights: product/insights.md
+      - Work patterns: product/work-patterns.md
       - History and reports: product/period-summaries.md
       - Settings: product/settings.md
       - Voice and system actions: product/voice-actions.md

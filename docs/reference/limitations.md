@@ -531,9 +531,11 @@ parking` whose pickups stores may still hold.
   profit.
 - **USD only.** Nothing converts currencies or records which currency a shift was earned in.
 - **Aggregates cover a day, a week, a calendar month or a chosen date range.** No quarter, no year,
-  no all-time total, no best or worst shift, no chart and no sorting. A period may be read beside the
-  equivalent period immediately before it, and no further back than that.
-  See [Period summaries](../product/period-summaries.md).
+  no all-time total, no best or worst shift and no sorting. Charts show recorded figures by day, week
+  or month inside a period, and Work Patterns groups a period's shifts by weekday and start time. A
+  period may be read beside the equivalent period immediately before it, and no further back than
+  that. See [Period summaries](../product/period-summaries.md) and
+  [Work patterns](../product/work-patterns.md).
 - **Expected pay is entered by the driver too, and nothing checks it.** DashPilot reads no offer,
   so an expected amount is what the driver typed and no more. It is never counted into any figure,
   and a delivery carrying one has recorded no earnings.
@@ -583,8 +585,10 @@ parking` whose pickups stores may still hold.
 - **Delivery active time is summed per shift, never unioned across shifts.** Two shifts that overlap
   in clock time — which the app cannot produce, but a store could hold — would be counted twice.
 - **Period reports compare adjacent equivalent periods.** Money's Insights separately shows eight
-  weeks of historical trends and the preceding-week comparison. There are no predictions, best-day
-  rankings or extrapolated unfinished periods.
+  weeks of historical trends and the preceding-week comparison. There are no predictions, rankings or
+  extrapolated unfinished periods. Work Patterns may name the one weekday and the one part of the day
+  with the highest recorded gross per working hour in the selected period, as an observation with its
+  evidence, never as a ranking or advice.
 - **A comparison is between records, not between weeks of work.** More recorded is not better and
   less recorded is not worse; the app holds what the driver entered and never saw the work.
 - **A percentage change is often withheld, and that is the normal case.** It is stated only when both
@@ -603,6 +607,24 @@ parking` whose pickups stores may still hold.
 - **Aggregates are derived, never persisted.** Unchanged requests can reuse a screen's current
   result. Selecting a different report or invalidating its records reloads it, including route
   measurement off the main actor. There is no global aggregate cache.
+
+## Work patterns
+
+- **Small groups say little.** A weekday or a part of the day holds a handful of shifts in a week or
+  a month. Every row states its evidence. The highest rate is named only with at least two
+  contributing shifts in each of two groups and no tie; that rule stops a single shift being named,
+  and is not a test of statistical significance.
+- **A shift's gross belongs to its start.** An amount covers the whole shift, so a group's rate
+  includes any hours that ran into the next part of the day or past midnight. Nothing splits gross by
+  hour, because nothing records when within a shift it was earned.
+- **The parts of the day have fixed hours.** Morning, midday, afternoon, evening and late night
+  cannot be renamed or moved.
+- **Delivery durations run from acceptance to delivery.** They are as accurate as the moments each
+  step was recorded, so a delivery marked delivered late reads long. Stacked deliveries overlap, and
+  their durations are never added together.
+- **Expenses are not grouped by weekday or time.** An expense belongs to a date and to no shift.
+- **Nothing is forecast or recommended.** No screen says when or where to work, predicts what a day
+  or time will pay, or compares the driver with anyone else.
 
 ## Recorded expenses
 
@@ -689,6 +711,37 @@ parking` whose pickups stores may still hold.
   copy the driver makes and places somewhere themselves; it is not a backup the app manages.
 - **No import.** An exported file cannot be read back in. There is no restore, no merge and no way to
   move history onto another device through the app.
+
+## Unsaved entries
+
+- **Four forms keep an unsaved entry, the rest do not.** Add Expense, Edit Expense, a completed
+  shift's earnings and a delivery's pay keep what was typed across the app being closed. Every other
+  editor keeps typing only while its sheet is open, and ending the app loses it. The tip, expected
+  pay, vehicle and gas price forms, a pickup place's rename and the shift time and vehicle
+  corrections refuse a swipe while they hold a change; the pause and delivery time editors and the
+  pickup place editor on a running delivery still close on a swipe.
+- **An entry is kept for seven days at most**, and is thrown away rather than applied once the
+  record it was typed against has changed or gone. A driver who corrects the same expense from two
+  places loses the older unsaved correction.
+- **Entries are in the device's backups.** They sit in the app's preferences, which iCloud and
+  computer backups include, so a typed amount or note can be restored with a backup before the
+  launch sweep decides whether it may be offered.
+- **Checked on the simulator only.** iOS ending the app for memory, a lock with a form and keyboard
+  open, and a restored backup have not been tried on a physical iPhone. See
+  [Unsaved entries](../product/unsaved-entries.md).
+
+## Lifecycle accessibility
+
+- **Speech is not provable in a test.** Labels, frames, enabled states, confirmations and the
+  double-tap guard are asserted automatically. What VoiceOver speaks, whether an announcement is
+  heard in full, the headings rotor, Voice Control commands and the Large Content Viewer still need
+  a person with a physical device; the checklist is in [Accessibility](../development/accessibility.md).
+- **A double tap acts once, so a deliberate second press inside a second is ignored.** Start Shift,
+  Start Delivery and the delivery steps ignore another press of the same kind for one second, on
+  every card, because the first press redraws the control under the finger. A driver who records
+  two steps at the same stop that quickly presses the second again.
+- **End Shift now asks.** An end that would be accepted takes one more tap than before; one that
+  would be refused is still refused at once.
 
 ## Appearance
 

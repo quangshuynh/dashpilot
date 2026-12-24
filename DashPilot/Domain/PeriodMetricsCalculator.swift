@@ -102,6 +102,12 @@ nonisolated struct PeriodShiftRecord: Equatable, Sendable {
     /// The shift's whole duration, start to end, pauses included, or `nil`.
     let elapsedDuration: TimeInterval?
 
+    /// How long each delivered delivery took, accepted to delivered, one entry
+    /// per delivery with a usable duration. Stacked deliveries each contribute
+    /// their own; nothing here is a total. See ``DeliveryDurationDistribution``.
+    /// Empty when the read did not realize deliveries.
+    let deliveryDurations: [TimeInterval]
+
     init(
         startedAt: Date,
         isCompleted: Bool = true,
@@ -118,7 +124,8 @@ nonisolated struct PeriodShiftRecord: Equatable, Sendable {
         fuelEstimate: FuelEstimate = .unavailable(.milesPerGallonNotRecorded),
         hasHourlyTarget: Bool = false,
         hourlyTargetComparison: HourlyTargetComparison? = nil,
-        elapsedDuration: TimeInterval? = nil
+        elapsedDuration: TimeInterval? = nil,
+        deliveryDurations: [TimeInterval] = []
     ) {
         self.startedAt = startedAt
         self.isCompleted = isCompleted
@@ -136,6 +143,7 @@ nonisolated struct PeriodShiftRecord: Equatable, Sendable {
         self.hasHourlyTarget = hasHourlyTarget
         self.hourlyTargetComparison = hourlyTargetComparison
         self.elapsedDuration = elapsedDuration
+        self.deliveryDurations = deliveryDurations
     }
 
     /// The elapsed duration where it is a duration at all.
@@ -326,7 +334,13 @@ nonisolated struct PeriodMetricsCalculator: Equatable, Sendable {
             recordedAdditionalTips: tips.isEmpty ? nil : tips.reduce(Money.zero, +),
             additionalTipCount: tips.count,
             elapsedDuration: elapsed.value,
-            elapsedCoverage: elapsed.coverage
+            elapsedCoverage: elapsed.coverage,
+            // Each delivered delivery once, by the same delivered count the
+            // delivery summary reports, so the two can never disagree.
+            deliveryDurations: DeliveryDurationDistribution(
+                durations: shifts.flatMap(\.deliveryDurations),
+                deliveredCount: shifts.reduce(0) { $0 + $1.deliverySummary.completed }
+            )
         )
     }
 
@@ -593,7 +607,10 @@ extension Shift {
             // The shift's own rate, by the one definition, against the target
             // it recorded. Nothing here reads the current setting.
             hourlyTargetComparison: hourlyTargetComparison(for: recordedDistance),
-            elapsedDuration: completedDuration
+            elapsedDuration: completedDuration,
+            deliveryDurations: deliveries.compactMap {
+                DeliveryDurationDistribution.sample(state: $0.state, acceptedAt: $0.acceptedAt, deliveredAt: $0.deliveredAt)
+            }
         )
     }
 }

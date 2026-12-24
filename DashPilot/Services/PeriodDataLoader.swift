@@ -13,6 +13,10 @@ nonisolated struct PeriodLoadRequest: Equatable, Sendable {
     /// When set with ``includesExpenseRows``, Money's activity slices are built
     /// in this calendar from the same records as the period's figures.
     var activityCalendar: Calendar?
+    /// When set with ``includesRouteDetails``, the period's completed shifts are
+    /// also grouped by weekday and start time in this calendar, from the same
+    /// records as the period's figures.
+    var patternsCalendar: Calendar?
 }
 
 /// Only the facts Home requested. Unread routes cannot become missing-mileage claims.
@@ -46,14 +50,23 @@ nonisolated struct PeriodDataSnapshot: Equatable, Sendable {
     let previous: PeriodMetrics?
     let money: MoneyPeriodSummary?
     let insights: InsightsSeries?
+    let patterns: WorkingPatterns?
+    /// Whether the store holds any completed shift at all, in any period. It
+    /// tells a driver who has not finished a shift yet from one whose chosen
+    /// period is empty, and is read in the same load as the figures, so the
+    /// two never disagree.
+    let hasAnyCompletedShift: Bool
 
     init(overview: HomePeriodSummary, current: PeriodMetrics?, previous: PeriodMetrics?,
-         money: MoneyPeriodSummary?, insights: InsightsSeries? = nil) {
+         money: MoneyPeriodSummary?, insights: InsightsSeries? = nil, patterns: WorkingPatterns? = nil,
+         hasAnyCompletedShift: Bool) {
         self.overview = overview
         self.current = current
         self.previous = previous
         self.money = money
         self.insights = insights
+        self.patterns = patterns
+        self.hasAnyCompletedShift = hasAnyCompletedShift
     }
 }
 
@@ -71,6 +84,18 @@ nonisolated enum PeriodDataLoader {
         let end = period.end
         return FetchDescriptor(predicate: #Predicate { $0.occurredAt >= start && $0.occurredAt < end },
                                sortBy: [SortDescriptor(\Expense.occurredAt, order: .reverse), SortDescriptor(\Expense.id)])
+    }
+
+    /// One completed shift at most: enough to tell a driver who has never
+    /// completed a shift from one whose chosen period is empty.
+    ///
+    /// Read inside ``load(_:in:)`` rather than by a view's `@Query`. A screen
+    /// that pushes another re-creates it on every update, and two such queries
+    /// on one context kept invalidating each other's views without end.
+    static var anyCompletedShift: FetchDescriptor<Shift> {
+        var descriptor = FetchDescriptor<Shift>(predicate: #Predicate { $0.endedAt != nil })
+        descriptor.fetchLimit = 1
+        return descriptor
     }
 
     static var recentShifts: FetchDescriptor<Shift> {
@@ -96,8 +121,10 @@ nonisolated enum PeriodDataLoader {
             let series = try InsightsSeriesBuilder.build(shifts: records, expenses: expenses.map(\.expenseRecord), window: window)
             try Task.checkCancellation()
             guard let latest = series.weeks.last else { throw CancellationError() }
+            let hasAnyCompletedShift = try !shifts.isEmpty || context.fetchCount(anyCompletedShift) > 0
             return PeriodDataSnapshot(overview: HomePeriodSummary(latest.metrics), current: nil,
-                                      previous: nil, money: nil, insights: series)
+                                      previous: nil, money: nil, insights: series,
+                                      hasAnyCompletedShift: hasAnyCompletedShift)
         }
         let currentExpenses = try context.fetch(expenses(in: request.period))
         let currentRecords = try records(in: request.period, details: request.includesRouteDetails,
@@ -124,9 +151,17 @@ nonisolated enum PeriodDataLoader {
                                        previous: previous, activity: activity)
         }
         try Task.checkCancellation()
+        // Patterns need deliveries, which only a detailed read realizes, and are
+        // grouped from exactly the records the period's own figures came from.
+        let patterns = try request.includesRouteDetails ? request.patternsCalendar.map { calendar in
+            try WorkingPatternsBuilder.build(shifts: currentRecords, in: request.period, calendar: calendar)
+        } : nil
+        try Task.checkCancellation()
+        let hasAnyCompletedShift = try !currentRecords.isEmpty || context.fetchCount(anyCompletedShift) > 0
         return PeriodDataSnapshot(overview: HomePeriodSummary(current),
                                   current: request.includesRouteDetails ? current : nil,
-                                  previous: request.includesRouteDetails ? previous : nil, money: money)
+                                  previous: request.includesRouteDetails ? previous : nil, money: money,
+                                  patterns: patterns, hasAnyCompletedShift: hasAnyCompletedShift)
     }
 
     private static func records(in period: ReportingPeriod, details: Bool, fuel: Bool, context: ModelContext) throws -> [PeriodShiftRecord] {
@@ -166,6 +201,13 @@ nonisolated enum PeriodDataLoader {
 
 /// Scene-local state, with no persistence or global cache. A cancelled or superseded
 /// request cannot publish, including when its underlying operation ignores cancellation.
+///
+/// A refresh of the request already on screen, after a save or on returning to
+/// the app, keeps the figures it shows until the new ones arrive. Blanking them
+/// for a read that usually takes milliseconds flashed a loading state, moved
+/// VoiceOver focus and briefly hid figures the driver was reading. A different
+/// request, such as another period, always starts from loading, so one
+/// period's figures are never shown as another's.
 @MainActor @Observable
 final class PeriodLoadStore {
     enum State: Equatable {
@@ -177,6 +219,8 @@ final class PeriodLoadStore {
     private(set) var state: State = .loading
     private var generation = 0
     private var completedKey: Key?
+    /// The request the loaded figures were built for.
+    private var loadedRequest: PeriodLoadRequest?
 
     struct Key: Equatable {
         let request: PeriodLoadRequest?
@@ -188,7 +232,11 @@ final class PeriodLoadStore {
         completedKey = nil
         generation += 1
         let ticket = generation
-        state = .loading
+        let refreshesShownFigures = if case .loaded = state { loadedRequest == key.request } else { false }
+        if !refreshesShownFigures {
+            state = .loading
+            loadedRequest = nil
+        }
         let worker = Task.detached(priority: .userInitiated) { try await operation() }
         let result = await withTaskCancellationHandler {
             await worker.result
@@ -199,9 +247,11 @@ final class PeriodLoadStore {
         switch result {
         case .success(let snapshot):
             state = .loaded(snapshot)
+            loadedRequest = key.request
             completedKey = key
         case .failure:
             state = .failed
+            loadedRequest = nil
         }
     }
 }

@@ -8,14 +8,24 @@ name: CI
 # docs/development/ui-suite-audit.md): everything a journey used to assert
 # that a domain or integration test can pin is pinned there, so every pull
 # request runs every journey and no second, larger suite exists to run later.
-# It also runs weekly against main, so a runner image or simulator runtime
-# change is noticed on a quiet week, on a release tag, and on demand.
+#
+# When the journeys run: on every pull request that is ready for review, on
+# a release tag, weekly against main, and on demand. A push to main builds and
+# runs the domain suite but not the journeys, which take most of an hour: the
+# pull request that produced the push ran every journey on its change merged
+# into main as main then was, and the weekly run checks that what was merged
+# still passes together, and notices a runner image or simulator runtime
+# change on a quiet week. A draft pull request runs nothing until it is marked
+# ready.
 
 on:
   push:
     branches: [main]
     tags: ['v*']
   pull_request:
+    # ready_for_review runs the job once when a draft is marked ready; the
+    # job's condition below skips a draft's own pushes.
+    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
     # Mondays 07:00 UTC.
     - cron: '0 7 * * 1'
@@ -34,12 +44,12 @@ jobs:
   build-and-test:
     name: Build and test on iOS Simulator
     runs-on: macos-26
-    # 2 to 4 minutes of build-for-testing and 5 to 8 of domain tests were
-    # measured on this runner. The 36 journeys took 2,377 s summed over their
-    # median durations in the last four full runs of the old regression
-    # workflow (37418449153 to 37614136154), about 40 minutes. 90 is a ceiling
-    # for a hung run with room for the slowest of those runs, not a target.
-    timeout-minutes: 90
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    # Runs 51099195992 and 51154968307 (40 journeys, Xcode 26.6) took 4 to 5
+    # minutes of build-for-testing, about 5.6 of domain tests and 65 to 71 of
+    # UI journeys: 77 to 82 minutes a job. 110 is a ceiling for a hung run with
+    # room for the slowest of those runs, not a target.
+    timeout-minutes: 110
     env:
       XCODE_PROJECT: DashPilot.xcodeproj
       XCODE_SCHEME: DashPilot
@@ -81,6 +91,8 @@ jobs:
             -resultBundlePath TestResults-Domain.xcresult
 
       - name: Run the UI journeys (DashPilotUITests)
+        # Every event but a push to main; a version tag's push runs them.
+        if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
         run: |
           set -euo pipefail
 

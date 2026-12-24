@@ -34,10 +34,12 @@ post-delivery earnings confirmation. Tab changes neither clear nor restart it; p
 change of shift still clear it. Park feedback keeps its existing separate window. Undo remains
 ephemeral and does not survive process termination.
 
-Work presents grouping correction, Edit Stack, and delivery reopening from one item-driven sheet
-outside its List. Their existing editors keep their navigation and confirmation state when a
-delivery row is refreshed or recycled. The delivery panel requests the review destination; the
-workspace owns its presentation.
+Work presents grouping correction, Edit Stack, delivery reopening, and each delivery's pickup place
+and expected pay editors from one item-driven sheet outside its List. Their editors keep their
+navigation, typing and confirmation state, including the question Remove asks, when a delivery row
+is refreshed or recycled. The delivery panel and its cards request the destination, naming a
+delivery by its identity; the workspace owns the presentation, and closes a delivery's editor once
+that delivery is no longer in progress.
 
 Home, Money, Insights and Period Summaries share `PeriodDataLoader`, a bounded read through a separate model
 context. Only immutable Sendable results cross back to the main actor. Home requests earnings,

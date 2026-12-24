@@ -101,6 +101,7 @@ struct HomeWorkspace: View {
         .onAppear { now = .now }
         .onChange(of: scenePhase) { _, phase in if phase == .active { now = .now } }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = .now }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in now = .now }
     }
 
     private var moneyDetail: String {
@@ -132,12 +133,21 @@ struct HomeWorkspace: View {
         }
     }
 
+    /// A driver who has never completed a shift is told where the figures will
+    /// come from; one whose week is merely empty so far is told so.
+    private var emptyWeekNotice: FirstRunGuidance.Notice {
+        if activeShift == nil, recent.isEmpty, _recent.fetchError == nil {
+            return FirstRunGuidance.notice(for: .home)
+        }
+        return FirstRunGuidance.Notice(
+            title: "No completed shifts this week yet",
+            message: activeShift == nil ? "Start a shift to build your weekly picture." : "Your active shift joins these figures once it ends.")
+    }
+
     private func weekSection(_ summary: HomePeriodSummary) -> some View {
         Section {
             if summary.completedShiftCount == 0 {
-                DashNotice(title: "No completed shifts this week yet",
-                           message: activeShift == nil ? "Start a shift to build your weekly picture." : "Your active shift joins these figures once it ends.",
-                           symbol: "calendar")
+                DashNotice(title: emptyWeekNotice.title, message: emptyWeekNotice.message, symbol: "calendar")
                     .accessibilityIdentifier("homeEmptyWeek")
                     .listRowBackground(ShiftActivityPalette.cloud)
             } else {

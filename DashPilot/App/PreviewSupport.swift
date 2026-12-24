@@ -947,6 +947,68 @@ enum PreviewSupport {
         return container
     }
 
+    /// Five weeks of invented work for Work Patterns, ending yesterday.
+    ///
+    /// A regular schedule, so a pattern is there to be seen: Monday mornings,
+    /// Wednesday middays, Thursday and Friday evenings, Saturday midday and late
+    /// night, Sunday afternoons, and no Tuesday at all. Hours are set through
+    /// the calendar, so a shift on a daylight-saving day starts at the local
+    /// hour it says. Every ninth shift records no amount, some days cancel a
+    /// delivery, and a few deliveries run long, so coverage, cancellations and
+    /// every duration range are on screen. A weekly fuel purchase and one
+    /// supplies receipt give Money expenses that patterns deliberately do not
+    /// group.
+    static func seededWorkPatternsContainer(
+        now: Date = .now,
+        calendar: Calendar = .autoupdatingCurrent
+    ) throws -> ModelContainer {
+        let container = try ModelContainerFactory.makeInMemoryContainer()
+        let context = ModelContext(container)
+        let today = calendar.startOfDay(for: now)
+
+        struct Slot {
+            let hour: Int
+            let minute: Int
+            let hours: Double
+            let cents: Int
+            let waits: [Double]
+        }
+        let schedule: [Int: [Slot]] = [
+            2: [Slot(hour: 7, minute: 0, hours: 3, cents: 5_400, waits: [2, 19, 6])],
+            4: [Slot(hour: 11, minute: 0, hours: 3, cents: 6_150, waits: [7, 22, 1, 29])],
+            5: [Slot(hour: 17, minute: 0, hours: 4, cents: 9_200, waits: [6, 24, 8, 55])],
+            6: [Slot(hour: 17, minute: 30, hours: 5, cents: 13_850, waits: [3, 9, 38, 17, 26])],
+            7: [Slot(hour: 11, minute: 30, hours: 4, cents: 8_800, waits: [8, 21, 13]),
+                Slot(hour: 21, minute: 0, hours: 3, cents: 7_100, waits: [1, 30, 6])],
+            1: [Slot(hour: 14, minute: 0, hours: 4, cents: 8_400, waits: [9, 25, 2, 15])]
+        ]
+
+        for daysAgo in 1...35 {
+            guard let day = calendar.date(byAdding: .day, value: -daysAgo, to: today) else { continue }
+            let weekday = calendar.component(.weekday, from: day)
+            for (index, slot) in (schedule[weekday] ?? []).enumerated() {
+                guard let start = calendar.date(bySettingHour: slot.hour, minute: slot.minute, second: 0, of: day),
+                      start.addingTimeInterval(slot.hours * 3600) <= now else { continue }
+                let shift = shift(startingAt: start, hours: slot.hours, in: context)
+                if (daysAgo + index) % 9 != 4 {
+                    try? shift.setGrossEarnings(Money(minorUnits: slot.cents + (daysAgo % 4) * 275))
+                }
+                seedDeliveries(in: shift, waitsInMinutes: slot.waits.map { $0 + Double(daysAgo % 3) * 4 },
+                               cancelling: daysAgo % 5 == 0, context: context)
+            }
+            if weekday == 2 {
+                context.insert(try Expense(occurredAt: day.addingTimeInterval(6 * 3600),
+                                           amount: Money(minorUnits: 3_890 + (daysAgo % 3) * 310), category: .fuel))
+            }
+            if daysAgo == 12 {
+                context.insert(try Expense(occurredAt: day.addingTimeInterval(10 * 3600),
+                                           amount: Money(minorUnits: 2_450), category: .supplies))
+            }
+        }
+        try context.save()
+        return container
+    }
+
     private static func shift(startingAt start: Date, hours: Double, in context: ModelContext) -> Shift {
         let shift = Shift(startedAt: start)
         try? shift.end(at: start.addingTimeInterval(hours * 3600))

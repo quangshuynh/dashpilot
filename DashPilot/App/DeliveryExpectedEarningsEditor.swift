@@ -45,6 +45,15 @@ struct DeliveryExpectedEarningsEditor: View {
     @State private var message: String?
     @FocusState private var isAmountFocused: Bool
 
+    /// The text the draft was seeded with from the record. Seeded once, so an
+    /// appearance after the first cannot put the stored amount back over what
+    /// the driver has typed, and compared against to decide whether a swipe
+    /// may close the sheet.
+    @State private var seed = FormSeed<String>()
+
+    /// Whether Remove is waiting for the driver to confirm it.
+    @State private var isConfirmingRemoval = false
+
     private var delivery: Delivery { numbered.delivery }
 
     private var hasExpectedEarnings: Bool { delivery.expectedEarnings != nil }
@@ -81,11 +90,18 @@ struct DeliveryExpectedEarningsEditor: View {
 
                 if hasExpectedEarnings {
                     Section {
-                        Button("Remove Expected Pay", role: .destructive, action: remove)
-                            .dashFont(.body)
-                            .frame(maxWidth: .infinity)
-                            .accessibilityIdentifier("removeDeliveryExpectedEarningsButton")
-                            .accessibilityLabel(numbered.spokenRemoveExpectedEarningsLabel)
+                        Button(role: .destructive) {
+                            isConfirmingRemoval = true
+                        } label: {
+                            Text("Remove Expected Pay")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .dashFont(.body)
+                        .accessibilityIdentifier("removeDeliveryExpectedEarningsButton")
+                        .accessibilityLabel(numbered.spokenRemoveExpectedEarningsLabel)
+                        .accessibilityHint("Asks you to confirm first.")
+                        .accessibilityInputLabels([Text("Remove Expected Pay")])
                     } footer: {
                         Text(
                             """
@@ -109,11 +125,24 @@ struct DeliveryExpectedEarningsEditor: View {
                 }
             }
         }
+        // A swipe would lose the typed amount with no way back. Cancel stays
+        // one tap.
+        .interactiveDismissDisabled(seed.hasChanges(text))
         .onAppear {
-            if let expected = delivery.expectedEarnings {
-                text = MoneyInput(locale: locale).text(for: expected)
-            }
+            let recorded = delivery.expectedEarnings.map { MoneyInput(locale: locale).text(for: $0) } ?? ""
+            guard seed.seed(recorded) else { return }
+            text = recorded
             isAmountFocused = true
+        }
+        // Asked before anything is removed, naming the delivery, in an alert
+        // for the reason the pickup place's removal gives.
+        .alert(numbered.removeExpectedEarningsQuestion, isPresented: $isConfirmingRemoval) {
+            Button("Remove Expected Pay", role: .destructive, action: remove)
+                .accessibilityIdentifier("confirmRemoveDeliveryExpectedEarningsButton")
+            Button("Keep Expected Pay", role: .cancel) {}
+                .accessibilityIdentifier("keepDeliveryExpectedEarningsButton")
+        } message: {
+            Text(numbered.removeExpectedEarningsConsequence)
         }
     }
 
