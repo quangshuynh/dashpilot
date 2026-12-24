@@ -295,16 +295,19 @@ The essential suite's measured duration is in [Testing](testing.md#how-long-a-ru
 
 | Workflow | When | What | Budget |
 | --- | --- | --- | --- |
-| `ci.yml` | Every pull request, pushes to `main`, Mondays 07:00 UTC, `v*` tags, manual dispatch | Build, the **whole** domain suite, then **every** UI journey, serially | 90 min |
+| `ci.yml` | Pull requests once ready for review, `v*` tags, Mondays 07:00 UTC, manual dispatch. A push to `main` runs the build and the domain suite only | Build, the **whole** domain suite, then **every** UI journey, serially | 110 min |
 
 There is no second UI workflow. The previous `ui-regression.yml` existed to run the journeys too
 slow for every pull request; every journey that was worth that time is now in the suite every pull
 request runs, and the rest are pinned below the UI, so a separate regression run would only repeat
 it. The weekly and tag runs keep the reason it ran on a schedule: an image or runtime change is
-noticed without a pull request.
+noticed without a pull request. A push to `main` runs the build and the domain suite but not the
+journeys, because the pull request it came from ran them on its change merged into `main`; the
+weekly run is what checks that merged changes still pass together.
 
 `ContinuousIntegrationWorkflowTests` pins the shape: one job, build then the whole domain suite then
-the whole UI target, serial, the five triggers, no skip, retry or `continue-on-error`, the bundles
+the whole UI target, serial, the five triggers, drafts waiting until ready, the journeys left out
+only on a push to `main` and nothing else conditional, no skip, retry or `continue-on-error`, the bundles
 uploaded under `if: always()`, a budget above 60 and at most 120 minutes, the suite at most 40
 journeys, and this page's traceability naming exactly the suite.
 

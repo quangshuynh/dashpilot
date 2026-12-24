@@ -146,9 +146,11 @@ Active work and preferences:
 
 ## Continuous integration
 
-CI builds both test bundles and runs both suites on every pull request and every push to `main`. A
-release should be cut only from a commit whose CI run is green. The serial job's budget is 90 minutes
-for the build and both full suites; see
+CI builds both test bundles and runs both suites on every pull request once it is ready for review,
+on every `v*` tag, weekly and on demand; a push to `main` runs the build and the domain suite only.
+Cut a release only from a commit whose last full run (its pull request's, the weekly run's or a
+manual dispatch) is green; the tag's own run then runs every journey again. The serial job's budget
+is 110 minutes for the build and both full suites; see
 [How long a run takes](testing.md#how-long-a-run-takes-and-the-budget-it-is-given).
 
 ## Before tagging

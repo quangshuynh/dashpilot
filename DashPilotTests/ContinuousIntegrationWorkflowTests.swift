@@ -43,8 +43,9 @@ struct ContinuousIntegrationWorkflowTests {
     }
 
     /// Build, the whole domain suite, then the whole UI suite, in one job, in
-    /// that order, and the UI journeys one at a time.
-    @Test("Every run builds, runs every domain test, then every UI journey")
+    /// that order, and the UI journeys one at a time. When the journeys step
+    /// runs is pinned by ``onlyMainPushesSkipTheJourneys()``.
+    @Test("One job builds, runs every domain test, then every UI journey")
     func stagesSurvive() throws {
         let contents = try workflow()
 
@@ -73,6 +74,36 @@ struct ContinuousIntegrationWorkflowTests {
         #expect(contents.contains("workflow_dispatch:"))
         #expect(contents.contains("tags: ['v*']"))
         #expect(CIWorkflow.contents(of: CIWorkflow.root.appending(path: ".github/workflows/ui-regression.yml")) == nil)
+    }
+
+    /// A push to main builds and runs the domain suite but not the journeys:
+    /// the pull request it came from ran every journey, and the weekly run
+    /// checks what was merged. Every other event, a version tag's push
+    /// included, runs them. The job's other condition is the draft rule and
+    /// the upload's is `always()`; no other step is conditional, so no event
+    /// can lose a stage without this failing.
+    @Test("Only a push to main skips the journeys, and nothing else is skipped")
+    func onlyMainPushesSkipTheJourneys() throws {
+        let contents = try workflow()
+        let journeys = try #require(CIWorkflow.step(named: "Run the UI journeys (DashPilotUITests)", in: contents))
+        #expect(journeys.contains("if: \(CIWorkflow.journeysCondition)"))
+        #expect(
+            CIWorkflow.conditions(in: contents) == [
+                CIWorkflow.draftCondition,
+                CIWorkflow.journeysCondition,
+                "always()",
+            ]
+        )
+    }
+
+    /// A draft is still being written. Its pushes run nothing, and marking it
+    /// ready runs the whole job once, so what is reviewed has been tested.
+    @Test("A draft pull request runs nothing until it is marked ready")
+    func draftsWaitUntilReady() throws {
+        let contents = try workflow()
+        #expect(contents.contains("types: [opened, synchronize, reopened, ready_for_review]"))
+        // Four spaces deep is the job's own key; a step's condition sits deeper.
+        #expect(contents.contains("\n    if: \(CIWorkflow.draftCondition)\n"), "The condition is the job's, not a step's")
     }
 
     /// Selection is not weakened, and nothing is excused from failing.
@@ -143,6 +174,31 @@ enum CIWorkflow {
     static var auditURL: URL { root.appending(path: "docs/development/ui-suite-audit.md") }
 
     static var isReadable: Bool { contents(of: workflowURL) != nil }
+
+    /// The job's condition: every event but a draft pull request's.
+    static let draftCondition = "github.event_name != 'pull_request' || !github.event.pull_request.draft"
+
+    /// The journeys step's condition: every event but a push to main.
+    static let journeysCondition = "github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')"
+
+    /// The text of the step called `name`, from its `- name:` line up to the
+    /// next step's, or `nil` if there is no such step.
+    static func step(named name: String, in contents: String) -> String? {
+        guard let start = contents.range(of: "      - name: \(name)\n") else { return nil }
+        let rest = contents[start.upperBound...]
+        let end = rest.range(of: "      - name: ")?.lowerBound ?? rest.endIndex
+        return String(contents[start.lowerBound..<end])
+    }
+
+    /// Every `if:` condition in the workflow, the job's and the steps', in
+    /// file order.
+    static func conditions(in contents: String) -> [String] {
+        contents.split(separator: "\n").compactMap { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix("if: ") else { return nil }
+            return String(trimmed.dropFirst("if: ".count))
+        }
+    }
 
     static func contents(of url: URL) -> String? {
         try? String(contentsOf: url, encoding: .utf8)

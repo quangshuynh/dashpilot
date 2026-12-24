@@ -654,9 +654,13 @@ more. `.github/actions/prepare-simulator` does its first three steps:
 
 | Workflow | When | Tests | Budget |
 | --- | --- | --- | --- |
-| `ci.yml` | Pull requests, pushes to `main`, Mondays 07:00 UTC, `v*` tags, manual dispatch | One `build-for-testing`, the **whole** domain suite, then **every** UI journey | 90 min |
+| `ci.yml` | Pull requests once ready for review, `v*` tags, Mondays 07:00 UTC, manual dispatch. A push to `main` runs the build and the domain suite only | One `build-for-testing`, the **whole** domain suite, then **every** UI journey | 110 min |
 
-The UI journeys run serially, and nothing is skipped, retried or excused. There is one tier because
+The UI journeys run serially, and within a run nothing is skipped, retried or excused. A push to
+`main` leaves out the journeys step, which takes most of an hour: the pull request it came from ran
+every journey on its change merged into `main` as `main` then was, and the weekly run checks that
+what was merged still passes together. A draft pull request runs nothing until it is marked ready,
+which runs the whole job once. There is one tier because
 the UI suite holds only the essential journeys: a second, larger suite would repeat it or repeat the
 domain suite. Why, and what each journey covers, is on [UI suite audit](ui-suite-audit.md). Obsolete
 runs on the same ref are cancelled through the workflow's concurrency group, and both result bundles
@@ -669,6 +673,10 @@ runner (runs 37418449153, 37478065976, 37525515201, 37614136154), and pull reque
 The 36 essential journeys come to about 2,290 s summed over their medians in those runs; the first
 run of the essential suite on the runner is the figure to size from. 2 to 4 minutes of
 `build-for-testing` and 5 to 8 of domain tests come before it.
+
+The 40-journey suite measured more than that sizing: runs 51099195992 and 51154968307 (Xcode 26.6)
+spent 4 to 5 minutes building, about 5.6 on domain tests and 65 to 71 on the journeys, 77 to 82
+minutes a job. The budget was 90 minutes and is now 110, below the test's ceiling of 120.
 
 **The budget is a ceiling for a hung run, not a target.** A healthy run finishes well inside it. If a
 run reaches it, read the result bundle first: a run that had stopped making progress is a defect to
